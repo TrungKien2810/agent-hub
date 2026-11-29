@@ -1,0 +1,6 @@
+name = "agent-hub-auth"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://trungkien2810.github.io"
