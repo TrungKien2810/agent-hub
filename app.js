@@ -101,7 +101,7 @@ function banner(msg) {
 $('banner-close').onclick = () => banner('')
 const fail = (e) => { console.error(e); banner(e.message || String(e)) }
 
-function autogrow(t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px` }
+function autogrow(t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; if (t.id === 'text') syncSendBtn() }
 
 // ---------- login ----------
 async function initAuth() {
@@ -150,14 +150,19 @@ function chatStatus(it) {
 }
 
 async function renderList(seq) {
+  if (!$('chats').children.length && !$('chats-state').textContent.startsWith('Chưa có')) {
+    $('chats-skeleton').hidden = false
+    $('chats-state').hidden = true
+  }
   const data = await gql(LIST_Q, repoVars())
   if (seq !== viewSeq) return
+  $('chats-skeleton').hidden = true
   const items = data.repository.issues.nodes
   $('chats').replaceChildren(...items.map((it) => {
     const s = chatStatus(it)
     const li = document.createElement('li')
     li.innerHTML = `<a><span class="c-title"></span><span class="c-time"></span>
-      <span class="c-last"><span class="tag"></span> · <span class="c-text"></span></span></a>`
+      <span class="c-last"><span class="tag"></span><span class="c-text"></span></span></a>`
     const a = li.firstElementChild
     a.href = `#/c/${it.number}`
     a.querySelector('.c-title').textContent = it.title
@@ -168,7 +173,7 @@ async function renderList(seq) {
     a.querySelector('.c-text').textContent = `${s.mine ? 'Bạn: ' : ''}${stripMention(s.last.bodyText).slice(0, 120)}`
     return li
   }))
-  $('chats-state').textContent = items.length ? '' : 'Chưa có chat nào. Bấm “Chat mới” để giao việc đầu tiên cho agent.'
+  $('chats-state').textContent = items.length ? '' : 'Chưa có chat nào. Bấm “Chat mới” bên dưới để giao việc đầu tiên cho agent.'
   $('chats-state').hidden = !!items.length
 }
 
@@ -259,15 +264,19 @@ function updateHint() {
 }
 
 const draftKey = (k) => `draft:${game.repo}:${k}`
-$('text').oninput = (e) => { autogrow(e.target); localStorage.setItem(draftKey(thread?.n), e.target.value) }
+let sending = false // a send/create is in flight: keep its button off so one tap = one agent run
+const syncSendBtn = () => { $('send-btn').disabled = sending || !$('text').value.trim() }
+const syncNewBtn = () => { $('new-btn').disabled = sending || !$('new-text').value.trim() }
+$('text').oninput = (e) => { autogrow(e.target); localStorage.setItem(draftKey(thread?.n), e.target.value); syncSendBtn() }
 $('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('send').requestSubmit() }
 
 $('send').onsubmit = async (e) => {
   e.preventDefault()
   const text = $('text').value.trim()
   if (!text || !thread) return
+  if (sending) return
   const n = thread.n; const seq = viewSeq
-  $('send-btn').disabled = true
+  sending = true; syncSendBtn()
   const pending = bubble(auth.login, '', null)
   pending.classList.add('pending')
   pending.querySelector('.body').textContent = text
@@ -283,17 +292,17 @@ $('send').onsubmit = async (e) => {
     if (seq === viewSeq) { $('text').value = text; autogrow($('text')) }
     fail(new Error(`Chưa gửi được: ${err.message}`))
   } finally {
-    $('send-btn').disabled = false
+    sending = false; syncSendBtn()
   }
 }
 
 // ---------- new chat ----------
-$('new-text').oninput = (e) => localStorage.setItem(draftKey('new'), e.target.value)
+$('new-text').oninput = (e) => { localStorage.setItem(draftKey('new'), e.target.value); syncNewBtn() }
 $('new-form').onsubmit = async (e) => {
   e.preventDefault()
   const text = $('new-text').value.trim()
-  if (!text) return
-  $('new-btn').disabled = true
+  if (!text || sending) return
+  sending = true; syncNewBtn()
   try {
     await gh(`/repos/${game.repo}/labels`, { method: 'POST', body: JSON.stringify({ name: LABEL, color: '2457c5' }) })
       .catch(() => {}) // 422 = label exists
@@ -307,7 +316,7 @@ $('new-form').onsubmit = async (e) => {
   } catch (err) {
     fail(new Error(`Chưa tạo được chat: ${err.message}`))
   } finally {
-    $('new-btn').disabled = false
+    sending = false; syncNewBtn()
   }
 }
 
@@ -335,7 +344,9 @@ async function renderReview(seq, wanted, force) {
   $('branch').replaceChildren(...r.list.map((b) => new Option(`${b.name}${b.name === r.def ? ' (mặc định)' : ''} · ${ago(b.date)}`, b.name)))
   $('branch').value = pick.name
   $('title').textContent = 'Review'
-  $('review-meta').textContent = `${pick.oid.slice(0, 7)} · ${pick.headline}`
+  $('review-meta').innerHTML = '<span class="oid"></span> · <span class="msg-head"></span>'
+  $('review-meta').querySelector('.oid').textContent = pick.oid.slice(0, 7)
+  $('review-meta').querySelector('.msg-head').textContent = pick.headline
   const src = fx ? 'dev/review-sample.html' : `view/${game.repo}/${pick.oid}/${game.review}`
   $('open-full').href = src
   if ($('review').getAttribute('src') !== src) {
@@ -352,6 +363,7 @@ $('reload').onclick = () => { const seq = viewSeq; renderReview(seq, $('branch')
 // ---------- router ----------
 const VIEWS = ['view-list', 'view-thread', 'view-new', 'view-review']
 function show(view, { tabs = true, back = false, title = 'Agent Hub' } = {}) {
+  document.body.classList.toggle('wide', view === 'view-review')
   for (const v of VIEWS) $(v).hidden = v !== view
   $('tabs').hidden = !tabs
   $('back').hidden = !back
@@ -361,6 +373,8 @@ function show(view, { tabs = true, back = false, title = 'Agent Hub' } = {}) {
   $('tab-review').toggleAttribute('aria-current', view === 'view-review')
   if (view === 'view-list') $('tab-chat').setAttribute('aria-current', 'page')
   if (view === 'view-review') $('tab-review').setAttribute('aria-current', 'page')
+  if (view === 'view-thread') syncSendBtn()
+  if (view === 'view-new') queueMicrotask(syncNewBtn)
 }
 
 function poll(fn, ms) {

@@ -51,6 +51,12 @@ Not verified: with the phone's GitHub App token (GraphQL should work for user to
 on a real phone keyboard / iOS safe areas; how claude-code-action's real comments look (status
 and branch links are generic, untested on a real run); 200% zoom.
 
+UI pass 2 (2026-11-29, agy lane `lane-briefs/brief-ui-ux-pass.md`, still tier 1): fuller tokens
+(radius/type/state badges, AA in both themes), 680px column on screens >= 720px (Review stays full
+width), inline SVG icons + tab icons, list skeleton, status badges, Send/Create disabled while empty
+or in flight (one tap = one agent run), landscape (max-height 480px) compaction. Verified by fixture
+Playwright at 320/375/768/1280 + 740x360, light + dark: no overflow, no target < 44px, flows walked.
+
 ## Setup (once)
 
 1. **Pages**: repo Settings → Pages → Deploy from branch `main`, folder `/`.

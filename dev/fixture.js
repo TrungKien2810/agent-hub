@@ -14,6 +14,7 @@ const issues = [
 ]
 const refs = [
   { name: 'claude/issue-14-idle', target: { oid: 'a'.repeat(40), committedDate: t(5), messageHeadline: 'feat: idle sprite 8 frames (lane QC 8/8)' } },
+  { name: 'claude/feature/very-long-branch-name-for-mobile-select-overflow-check-2026', target: { oid: 'c'.repeat(40), committedDate: t(120), messageHeadline: 'fix(ui): clamp select width and meta truncation on 320px screens' } },
   { name: 'master', target: { oid: 'b'.repeat(40), committedDate: t(600), messageHeadline: 'feat(agent): scaffold phone-driven agent pipeline' } },
 ]
 const html = (s) => `<p>${s}</p>`
@@ -22,6 +23,8 @@ const thread = {
     // claude-code-action: one comment created when the run starts, edited until it finishes
     { id: 2, user: { login: bot }, created_at: t(25), updated_at: t(5), body_html: html('Xong 8 frame, QC 8/8 pass.') +
       '<p><a href="https://github.com/trungkien2810/Sect-Master/tree/claude/issue-14-idle">View branch</a> · <a href="https://github.com/trungkien2810/Sect-Master/compare/master...claude/issue-14-idle?quick_pull=1">Create PR ➔</a></p><pre>tempart/idle/frame_01.png … frame_08.png</pre>' },
+    { id: 3, user: { login: me }, created_at: t(4), updated_at: t(4), body_html: html('Nhìn ổn rồi, kiểm tra giúp mình thêm frame nhìn nghiêng và nén lại thành spritesheet_idle_female_64x64_v2_final.png.') },
+    { id: 4, user: { login: bot }, created_at: t(3), updated_at: t(1), body_html: html('Đã xuất thêm góc nghiêng 45° và đóng gói spritesheet_idle_female_64x64_v2_final.png (512×64).') },
   ],
 }
 export const auth = { login: me, access_token: 'fixture', expires_at: 0 }

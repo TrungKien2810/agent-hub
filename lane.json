@@ -1,0 +1,22 @@
+{
+  "lane": "agy-ui",
+  "contract": "lane-briefs/ui-contract.md",
+  "allow": ["index.html", "app.js", "dev/**"],
+  "runDir": ".lane/runs",
+  "timeoutSec": 1800,
+  "lanes": {
+    "agy-ui": {
+      "exe": "C:/Users/tinyg/AppData/Local/agy/bin/agy.exe",
+      "args": [
+        "--print",
+        "Doc toan bo file sau day - do la brief va contract day du cua ban, khong co chi thi nao khac ngoai no:\n{{promptFile}}\nDoc het file TRUOC khi lam bat cu viec gi, roi thuc hien dung theo no.",
+        "--add-dir", "{{root}}",
+        "--add-dir", "D:/Edu/Project/skill-craft",
+        "--dangerously-skip-permissions",
+        "--print-timeout", "{{timeoutSec}}s",
+        "--output-format", "text"
+      ],
+      "stdin": false
+    }
+  }
+}
