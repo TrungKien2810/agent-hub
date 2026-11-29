@@ -240,7 +240,8 @@ async function renderThread(seq, n, { force = false } = {}) {
 function renderLinks({ branches, prs }) {
   const box = $('thread-links')
   const items = [
-    ...branches.map((b) => { const a = document.createElement('a'); a.className = 'btn'; a.href = `#/review/${encodeURIComponent(b)}`; a.textContent = `Review ${b}`; return a }),
+    // With a fixed review branch every run lands there, so one button replaces the per-run branches.
+    ...(game.reviewBranch && branches.length ? [game.reviewBranch] : branches).map((b) => { const a = document.createElement('a'); a.className = 'btn'; a.href = `#/review/${encodeURIComponent(b)}`; a.textContent = `Review ${b}`; return a }),
     ...prs.map((p) => { const a = document.createElement('a'); a.className = 'btn ghost'; a.href = `https://github.com/${game.repo}/pull/${p}`; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `PR #${p}`; return a }),
   ]
   box.replaceChildren(...items)
@@ -338,10 +339,10 @@ async function loadRefs(force) {
 async function renderReview(seq, wanted, force) {
   const r = await loadRefs(force)
   if (seq !== viewSeq) return
-  const pick = r.list.find((b) => b.name === wanted) ?? r.list.find((b) => b.name === r.def) ?? r.list[0]
+  const pick = r.list.find((b) => b.name === wanted) ?? r.list.find((b) => b.name === game.reviewBranch) ?? r.list.find((b) => b.name === r.def) ?? r.list[0]
   if (!pick) { $('review-state').textContent = 'Repo chưa có nhánh nào.'; return }
   if (wanted && pick.name !== wanted) banner(`Không thấy nhánh “${wanted}”, đang mở ${pick.name}.`)
-  $('branch').replaceChildren(...r.list.map((b) => new Option(`${b.name}${b.name === r.def ? ' (mặc định)' : ''} · ${ago(b.date)}`, b.name)))
+  $('branch').replaceChildren(...r.list.map((b) => new Option(`${b.name}${b.name === game.reviewBranch ? ' (review)' : b.name === r.def ? ' (mặc định)' : ''} · ${ago(b.date)}`, b.name)))
   $('branch').value = pick.name
   $('title').textContent = 'Review'
   $('review-meta').innerHTML = '<span class="oid"></span> · <span class="msg-head"></span>'

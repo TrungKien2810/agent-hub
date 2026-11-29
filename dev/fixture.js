@@ -15,6 +15,7 @@ const issues = [
 const refs = [
   { name: 'claude/issue-14-idle', target: { oid: 'a'.repeat(40), committedDate: t(5), messageHeadline: 'feat: idle sprite 8 frames (lane QC 8/8)' } },
   { name: 'claude/feature/very-long-branch-name-for-mobile-select-overflow-check-2026', target: { oid: 'c'.repeat(40), committedDate: t(120), messageHeadline: 'fix(ui): clamp select width and meta truncation on 320px screens' } },
+  { name: 'agent-review', target: { oid: 'c'.repeat(40), committedDate: t(4), messageHeadline: 'Merge claude/issue-14-idle into agent-review' } },
   { name: 'master', target: { oid: 'b'.repeat(40), committedDate: t(600), messageHeadline: 'feat(agent): scaffold phone-driven agent pipeline' } },
 ]
 const html = (s) => `<p>${s}</p>`
