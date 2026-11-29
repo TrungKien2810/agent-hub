@@ -24,6 +24,31 @@ with your own GitHub token, so this public repo holds no game content.
 - Plan/decisions: OptimizedTokenProject `docs/project-state/IDEAS.md` §AB; game side: Sect-Master
   `Docs/project-state/HANDOFF.md`.
 
+## UI (2026-11-29)
+
+Intent (skill-craft `ui-pipeline`): **tier 1, utility** — one owner, on a phone, short visits;
+job = hand work to the agent and review it; each send is a paid agent run. No hero, no motion,
+system font, colour only for state. Restraint decision: every chat says whose turn it is, and a
+branch the agent links to becomes a one-tap "Review <branch>" button.
+
+- Routes live in the hash (`#/`, `#/c/<n>`, `#/new`, `#/review/<branch>`) so the phone's Back
+  button works and the OAuth redirect stays `/agent-hub/`. The route survives login.
+- Chat status comes only from who wrote last and when (no bot text is matched):
+  `Chờ agent` → `Chưa thấy trả lời` after 70 min (workflow timeout 60). Unread dot = new
+  comments since you last opened that chat (localStorage).
+- Drafts are kept per chat; a failed send puts the text back.
+- Dev: `python -m http.server` then open `http://127.0.0.1:<port>/?fixture#/` — fake data from
+  `dev/fixture.js` (localhost only; real login cannot run locally).
+
+Verified (fixture, Playwright 375px, light + dark): every view rendered and looked at; no
+horizontal overflow; console clean; flows walked — open chat, send, back, new chat, branch
+button → review, browser back, missing chat; axe 0 violations and focus ring on every view;
+craft-probe `--touch` clean; ai-tells-scan 0 high. GraphQL queries run against the real repo
+via `gh`.
+Not verified: with the phone's GitHub App token (GraphQL should work for user tokens, not tried);
+on a real phone keyboard / iOS safe areas; how claude-code-action's real comments look (status
+and branch links are generic, untested on a real run); 200% zoom.
+
 ## Setup (once)
 
 1. **Pages**: repo Settings → Pages → Deploy from branch `main`, folder `/`.

@@ -2,91 +2,176 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
 <title>Agent Hub</title>
 <style>
-  :root { --bg:#f6f7f9; --panel:#fff; --text:#1c1f24; --muted:#667085; --line:#e3e6ea;
-          --accent:#2f6feb; --me:#2f6feb; --me-text:#fff; --bot:#eef0f3; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f1115; --panel:#171a20; --text:#e6e8eb;
-          --muted:#98a2b3; --line:#2a2f37; --accent:#5b8cff; --me:#3b6fe0; --bot:#232831; } }
+  /* Tier 1 utility: one family, three spacing steps (4/8/16), colour only for state. */
+  :root { color-scheme: light dark;
+          --bg:#f6f7f9; --panel:#fff; --text:#1c1f24; --muted:#5d6675; --line:#dfe3e8;
+          --accent:#2457c5; --accent-text:#fff; --me:#2457c5; --me-text:#fff; --bot:#eceff3;
+          --warn-bg:#fff4d6; --warn-text:#6b4a00; --err-bg:#fde8e8; --err-text:#8a1c1c;
+          --wait:#8a5a00; --reply:#1f6b3a; --closed:#5d6675;
+          --s1:4px; --s2:8px; --s3:16px; --hit:44px; }
+  @media (prefers-color-scheme: dark) { :root {
+          --bg:#0f1115; --panel:#171a20; --text:#e6e8eb; --muted:#9aa3b2; --line:#2a2f37;
+          --accent:#5b8cff; --accent-text:#0b1020; --me:#3460c9; --me-text:#fff; --bot:#232831;
+          --warn-bg:#3a2e10; --warn-text:#f3d58a; --err-bg:#3b1a1a; --err-text:#f5b5b5;
+          --wait:#e2b65c; --reply:#6fcf8f; --closed:#9aa3b2; } }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif;
-         display: flex; flex-direction: column; }
-  header { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--panel);
-           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  header h1 { font-size: 16px; margin: 0 8px 0 0; }
-  select, button, input, textarea { font: inherit; color: inherit; }
-  select, input, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
-  button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
-  button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-  .spacer { flex: 1; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif;
+         display: flex; flex-direction: column; height: 100dvh;
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn { min-height: var(--hit); padding: 0 var(--s3); border-radius: 10px; border: 0; cursor: pointer;
+         background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  .icon { min-width: var(--hit); min-height: var(--hit); padding: 0; border: 0; background: none;
+          cursor: pointer; font-size: 26px; line-height: 1; border-radius: 10px; }
+  .muted { color: var(--muted); font-size: 14px; }
+
+  header { display: flex; align-items: center; gap: var(--s2); min-height: 52px; padding: 0 var(--s2);
+           background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { flex: 1; min-width: 0; margin: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header select { max-width: 40%; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 0 var(--s2); }
+
+  #banner { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) var(--s3);
+            background: var(--err-bg); color: var(--err-text); font-size: 14px; }
+  #banner p { flex: 1; margin: 0; padding-top: 10px; overflow-wrap: anywhere; }
+
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .pane { flex: 1; min-height: 0; display: none; flex-direction: column; }
-  .pane.on { display: flex; }
-  .muted { color: var(--muted); font-size: 13px; }
-  #issues { list-style: none; margin: 0; padding: 0; overflow: auto; }
-  #issues li { padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
-  #thread { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--bot); overflow-wrap: anywhere; }
+  .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .state { padding: var(--s3); color: var(--muted); text-align: center; }
+
+  /* chat list */
+  #chats { list-style: none; margin: 0; padding: 0; }
+  #chats a { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s2); padding: 12px var(--s3);
+             border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+  #chats a:active { background: var(--bot); }
+  .c-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-title .new { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+                  margin-right: 6px; vertical-align: middle; }
+  .c-time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .c-last { grid-column: 1 / -1; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 13px; font-weight: 600; }
+  .tag.wait { color: var(--wait); } .tag.reply { color: var(--reply); } .tag.closed { color: var(--closed); }
+  .fab { position: sticky; bottom: 0; padding: var(--s2) var(--s3); background: linear-gradient(transparent, var(--bg) 30%); }
+  .fab .btn { width: 100%; }
+
+  /* thread */
+  #thread { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); }
+  .msg { max-width: 88%; padding: var(--s2) 12px; border-radius: 14px; background: var(--bot); overflow-wrap: anywhere; }
   .msg.me { align-self: flex-end; background: var(--me); color: var(--me-text); }
   .msg.me a { color: inherit; }
+  .msg.pending { opacity: .6; }
   .msg img { max-width: 100%; height: auto; }
-  .msg pre { overflow: auto; }
-  .who { font-size: 12px; opacity: .75; margin-bottom: 2px; }
-  form.send { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); }
-  form.send textarea { flex: 1; resize: none; height: 44px; }
-  .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; flex-wrap: wrap; }
-  iframe { flex: 1; border: 0; width: 100%; background: #fff; }
-  #login { margin: auto; text-align: center; padding: 24px; }
+  .msg pre { overflow: auto; font-size: 13px; }
+  .msg p:first-child { margin-top: 0; } .msg p:last-child { margin-bottom: 0; }
+  .who { font-size: 12px; opacity: .8; margin-bottom: 2px; }
+  .who time { font-variant-numeric: tabular-nums; }
+  .links { display: flex; gap: var(--s2); flex-wrap: wrap; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); background: var(--panel); }
+  .links .btn { min-height: var(--hit); font-size: 14px; display: inline-flex; align-items: center; text-decoration: none; }
+  .hint { margin: 0; padding: var(--s2) var(--s3); background: var(--warn-bg); color: var(--warn-text); font-size: 14px; }
+
+  form.compose { display: flex; gap: var(--s2); align-items: flex-end; padding: var(--s2);
+                 padding-bottom: calc(var(--s2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
+  form.compose textarea { flex: 1; min-height: var(--hit); max-height: 40vh; resize: none; padding: 10px 12px;
+                          border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* new chat */
+  #view-new form { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); flex: 1; }
+  #view-new label { font-weight: 600; }
+  #view-new textarea { flex: 1; min-height: 160px; resize: none; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+
+  /* review */
+  .review-bar { display: flex; gap: var(--s2); align-items: center; padding: var(--s2); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .review-bar select { flex: 1; min-width: 0; min-height: var(--hit); border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 var(--s2); }
+  .review-meta { padding: var(--s1) var(--s3); font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frame { flex: 1; min-height: 0; position: relative; }
+  .frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  .frame .state { position: absolute; inset: 0; background: var(--bg); }
+
+  /* bottom tabs */
+  nav.tabs { display: flex; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); }
+  nav.tabs a { flex: 1; min-height: 52px; display: flex; align-items: center; justify-content: center;
+               color: var(--muted); text-decoration: none; font-weight: 600; }
+  nav.tabs a[aria-current="page"] { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+
+  #login { margin: auto; padding: var(--s3); text-align: center; max-width: 340px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Agent Hub</h1>
-  <select id="game" aria-label="Game"></select>
-  <button class="ghost" id="tab-chat" aria-pressed="true">Chat</button>
-  <button class="ghost" id="tab-review" aria-pressed="false">Review</button>
-  <span class="spacer"></span>
-  <span class="muted" id="me"></span>
+  <button class="icon" id="back" aria-label="Quay lại" hidden>‹</button>
+  <h1 id="title">Agent Hub</h1>
+  <select id="game" aria-label="Chọn game" hidden></select>
 </header>
-<main>
-  <div id="login" hidden>
-    <p>Đăng nhập GitHub để đọc repo game và chat với agent.</p>
-    <button id="login-btn">Đăng nhập GitHub</button>
-    <p class="muted" id="login-err"></p>
-  </div>
+<div id="banner" role="alert" hidden><p id="banner-text"></p><button class="icon" id="banner-close" aria-label="Đóng thông báo">×</button></div>
 
-  <section class="pane on" id="pane-chat">
-    <div class="bar" id="list-bar">
-      <button id="new-chat">Chat mới</button>
-      <span class="muted">Mỗi chat là một issue có nhãn <code>agent-chat</code>.</span>
+<main>
+  <section id="login" hidden>
+    <p>Đăng nhập GitHub để đọc repo game và chat với agent.</p>
+    <button class="btn" id="login-btn">Đăng nhập GitHub</button>
+    <p class="muted" id="login-err"></p>
+  </section>
+
+  <section class="view" id="view-list" hidden>
+    <div class="scroll">
+      <ul id="chats"></ul>
+      <p class="state" id="chats-state">Đang tải…</p>
+      <div class="fab"><a class="btn" href="#/new" style="display:flex;align-items:center;justify-content:center;text-decoration:none">+ Chat mới</a></div>
     </div>
-    <ul id="issues"></ul>
-    <div class="bar" id="thread-bar" hidden>
-      <button class="ghost" id="back">←</button>
-      <strong id="thread-title"></strong>
-      <a id="thread-link" class="muted" target="_blank" rel="noopener">mở trên GitHub</a>
+  </section>
+
+  <section class="view" id="view-thread" hidden>
+    <div class="links" id="thread-links" hidden></div>
+    <div class="scroll" id="thread-scroll">
+      <p class="state" id="thread-state">Đang tải…</p>
+      <div id="thread"></div>
     </div>
-    <div id="thread" hidden></div>
-    <form class="send" id="send" hidden>
-      <textarea id="text" placeholder="Nhắn cho agent… (tự thêm @claude)" required></textarea>
-      <button>Gửi</button>
+    <p class="hint" id="thread-hint" hidden></p>
+    <form class="compose" id="send">
+      <label class="sr" for="text">Tin nhắn cho agent</label>
+      <textarea id="text" rows="1" placeholder="Nhắn cho agent…" enterkeyhint="enter"></textarea>
+      <button class="btn" id="send-btn">Gửi</button>
     </form>
   </section>
 
-  <section class="pane" id="pane-review">
-    <div class="bar">
-      <select id="branch" aria-label="Branch"></select>
-      <button class="ghost" id="reload">Tải lại</button>
-      <a id="open-full" class="muted" target="_blank" rel="noopener">mở toàn màn hình</a>
-      <span class="muted" id="review-msg"></span>
+  <section class="view" id="view-new" hidden>
+    <form id="new-form">
+      <label for="new-text">Yêu cầu cho agent</label>
+      <span class="muted">Dòng đầu làm tiêu đề. Agent đọc cả nội dung; nói rõ cần làm gì, kích thước, tham chiếu nếu có.</span>
+      <textarea id="new-text" required></textarea>
+      <button class="btn" id="new-btn">Gửi cho agent</button>
+    </form>
+  </section>
+
+  <section class="view" id="view-review" hidden>
+    <div class="review-bar">
+      <label class="sr" for="branch">Nhánh</label>
+      <select id="branch"></select>
+      <button class="icon" id="reload" aria-label="Tải lại danh sách nhánh">↻</button>
+      <a class="icon" id="open-full" target="_blank" rel="noopener" aria-label="Mở toàn màn hình" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">⤢</a>
     </div>
-    <iframe id="review" title="review.html"></iframe>
+    <div class="review-meta" id="review-meta"></div>
+    <div class="frame">
+      <iframe id="review" title="review.html"></iframe>
+      <p class="state" id="review-state">Đang tải…</p>
+    </div>
   </section>
 </main>
+
+<nav class="tabs" id="tabs" hidden>
+  <a href="#/" id="tab-chat">Chat</a>
+  <a href="#/review" id="tab-review">Review</a>
+</nav>
 <script type="module" src="app.js"></script>
 </body>
 </html>

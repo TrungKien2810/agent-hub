@@ -1,13 +1,21 @@
 import { CONFIG } from './config.js'
 
+// Routes live in the hash: the OAuth redirect_uri must stay exactly `/agent-hub/`.
+//   #/            chat list          #/c/<n>        one chat
+//   #/new         new chat           #/review[/<branch>]
 const $ = (id) => document.getElementById(id)
 const LABEL = 'agent-chat'
-let auth = null
-let game = CONFIG.games[0]
-let openIssue = null
-let pollTimer = null
+const NO_REPLY_MIN = 70 // agent.yml timeout is 60 min
+const FIXTURE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('fixture')
+let fx = null // dev fixture module (localhost only)
 
-// ---- token storage (IndexedDB, so the service worker can read it too) ----
+let auth = null
+let game = CONFIG.games[Number(localStorage.getItem('game')) || 0] ?? CONFIG.games[0]
+let viewSeq = 0 // bumped on every route change; async renders drop stale results
+let pollTimer = null
+let inApp = 0 // in-app navigations, so ‹ can use history.back()
+
+// ---------- storage ----------
 function idb(mode, fn) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('agent-hub', 1)
@@ -22,7 +30,12 @@ function idb(mode, fn) {
 }
 const loadAuth = () => idb('readonly', (s) => s.get('auth'))
 const saveAuth = (a) => idb('readwrite', (s) => s.put(a, 'auth'))
+const local = {
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+}
 
+// ---------- GitHub ----------
 async function exchange(payload) {
   const r = await fetch(`${CONFIG.workerUrl}/token`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -45,21 +58,58 @@ async function token() {
 }
 
 async function gh(path, opts = {}) {
+  if (fx) return fx.gh(path, opts)
   const r = await fetch(`https://api.github.com${path}`, {
     ...opts,
     headers: { Authorization: `Bearer ${await token()}`, Accept: 'application/vnd.github+json', ...opts.headers },
   })
-  if (r.status === 401) { await saveAuth(null); location.reload() }
-  if (!r.ok) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 200)}`)
+  if (r.status === 401) return signedOut()
+  if (!r.ok) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 160)}`)
   return r.status === 204 ? null : r.json()
 }
 
-// ---- login (GitHub App web flow; the Worker holds client_secret) ----
+async function gql(query, variables) {
+  if (fx) return fx.gql(query, variables)
+  const j = await gh('/graphql', { method: 'POST', body: JSON.stringify({ query, variables }) })
+  if (j.errors?.length) throw new Error(j.errors[0].message)
+  return j.data
+}
+
+async function signedOut() {
+  await saveAuth(null)
+  location.reload()
+  return new Promise(() => {}) // page is going away
+}
+
+const repoVars = () => { const [owner, name] = game.repo.split('/'); return { owner, name } }
+
+// ---------- small helpers ----------
+const rtf = new Intl.RelativeTimeFormat('vi', { numeric: 'auto' })
+function ago(iso) {
+  const s = (new Date(iso) - Date.now()) / 1000
+  for (const [u, n] of [['day', 86400], ['hour', 3600], ['minute', 60]]) if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), u)
+  return 'vừa xong'
+}
+const minutesSince = (iso) => (Date.now() - new Date(iso)) / 60000
+const withMention = (s) => (/@claude\b/.test(s) ? s : `@claude ${s}`)
+const stripMention = (s) => s.replace(/^@claude\s*/, '')
+
+function banner(msg) {
+  $('banner-text').textContent = msg
+  $('banner').hidden = !msg
+}
+$('banner-close').onclick = () => banner('')
+const fail = (e) => { console.error(e); banner(e.message || String(e)) }
+
+function autogrow(t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px` }
+
+// ---------- login ----------
 async function initAuth() {
   const q = new URLSearchParams(location.search)
   if (q.get('code')) {
-    history.replaceState(null, '', location.pathname)
-    if (q.get('state') !== sessionStorage.getItem('oauth-state')) throw new Error('state không khớp, đăng nhập lại')
+    const back = sessionStorage.getItem('after-login') || ''
+    history.replaceState(null, '', location.pathname + back)
+    if (q.get('state') !== sessionStorage.getItem('oauth-state')) throw new Error('Phiên đăng nhập không khớp, hãy đăng nhập lại.')
     return exchange({ code: q.get('code') })
   }
   return loadAuth()
@@ -68,6 +118,7 @@ async function initAuth() {
 $('login-btn').onclick = () => {
   const state = crypto.randomUUID()
   sessionStorage.setItem('oauth-state', state)
+  sessionStorage.setItem('after-login', location.hash)
   const u = new URL('https://github.com/login/oauth/authorize')
   u.searchParams.set('client_id', CONFIG.clientId)
   u.searchParams.set('redirect_uri', location.origin + location.pathname)
@@ -75,148 +126,285 @@ $('login-btn').onclick = () => {
   location.href = u
 }
 
-// ---- chat = issues labelled agent-chat; replies come from the game repo's agent workflow ----
-async function listIssues() {
-  stopPoll()
-  openIssue = null
-  $('thread').hidden = $('send').hidden = $('thread-bar').hidden = true
-  $('list-bar').hidden = $('issues').hidden = false
-  const items = await gh(`/repos/${game.repo}/issues?labels=${LABEL}&state=all&per_page=30`)
-  $('issues').replaceChildren(...items.map((it) => {
-    const li = document.createElement('li')
-    li.innerHTML = `<div></div><div class="muted"></div>`
-    li.children[0].textContent = `#${it.number} ${it.title}`
-    li.children[1].textContent = `${it.state} · ${new Date(it.updated_at).toLocaleString()} · ${it.comments} trả lời`
-    li.onclick = () => showThread(it)
-    return li
-  }))
-  if (!items.length) $('issues').innerHTML = '<li class="muted">Chưa có chat nào.</li>'
+// ---------- chat list ----------
+const LIST_Q = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
+  issues(labels:["${LABEL}"],first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{
+    number title state createdAt author{login} bodyText
+    comments(last:1){totalCount nodes{author{login} createdAt bodyText}}}}}}`
+
+function chatStatus(it) {
+  const last = it.comments.nodes[0] ?? { author: it.author, createdAt: it.createdAt, bodyText: it.bodyText }
+  const mine = last.author?.login === auth.login
+  const seen = local.get('seen', {})[`${game.repo}#${it.number}`] ?? 0
+  let tag
+  if (it.state === 'CLOSED') tag = ['closed', 'Đã đóng']
+  else if (!mine) tag = ['reply', 'Agent đã trả lời']
+  else if (minutesSince(last.createdAt) > NO_REPLY_MIN) tag = ['wait', 'Chưa thấy trả lời']
+  else tag = ['wait', 'Chờ agent']
+  return { last, mine, tag, unread: it.state !== 'CLOSED' && !mine && it.comments.totalCount > seen }
 }
 
-function bubble(author, html) {
+async function renderList(seq) {
+  const data = await gql(LIST_Q, repoVars())
+  if (seq !== viewSeq) return
+  const items = data.repository.issues.nodes
+  $('chats').replaceChildren(...items.map((it) => {
+    const s = chatStatus(it)
+    const li = document.createElement('li')
+    li.innerHTML = `<a><span class="c-title"></span><span class="c-time"></span>
+      <span class="c-last"><span class="tag"></span> · <span class="c-text"></span></span></a>`
+    const a = li.firstElementChild
+    a.href = `#/c/${it.number}`
+    a.querySelector('.c-title').textContent = it.title
+    if (s.unread) a.querySelector('.c-title').insertAdjacentHTML('afterbegin', '<span class="new" aria-label="mới"></span>')
+    a.querySelector('.c-time').textContent = ago(s.last.createdAt)
+    a.querySelector('.tag').className = `tag ${s.tag[0]}`
+    a.querySelector('.tag').textContent = s.tag[1]
+    a.querySelector('.c-text').textContent = `${s.mine ? 'Bạn: ' : ''}${stripMention(s.last.bodyText).slice(0, 120)}`
+    return li
+  }))
+  $('chats-state').textContent = items.length ? '' : 'Chưa có chat nào. Bấm “Chat mới” để giao việc đầu tiên cho agent.'
+  $('chats-state').hidden = !!items.length
+}
+
+// ---------- thread ----------
+let thread = null // { n, sig, lastMineAt }
+
+function bubble(author, html, when) {
   const d = document.createElement('div')
   d.className = 'msg' + (author === auth.login ? ' me' : '')
-  d.innerHTML = `<div class="who"></div><div></div>`
-  d.children[0].textContent = author
-  d.children[1].innerHTML = html // GitHub-rendered, already sanitized
+  d.innerHTML = `<div class="who"><span></span> · <time></time></div><div class="body"></div>`
+  d.querySelector('.who span').textContent = author === auth.login ? 'Bạn' : author.endsWith("[bot]") ? 'Agent' : author
+  d.querySelector('time').textContent = when ? ago(when) : 'đang gửi…'
+  if (when) d.querySelector('time').dateTime = when
+  d.querySelector('.body').innerHTML = html // GitHub-rendered body_html, already sanitized
   return d
 }
 
-let lastSig = ''
-async function renderThread() {
+// Links the agent's replies point at: branches (tree/compare) and PRs. Only shown when they appear.
+function findLinks(htmls) {
+  const base = `https://github.com/${game.repo}/`
+  const branches = new Set(); const prs = new Set()
+  for (const h of htmls) {
+    for (const m of h.matchAll(/href="([^"]+)"/g)) {
+      const href = m[1].replace(/&amp;/g, '&')
+      if (!href.toLowerCase().startsWith(base.toLowerCase())) continue
+      const rest = href.slice(base.length).split(/[?#]/)[0]
+      let b = rest.match(/^tree\/(.+)$/)?.[1] ?? rest.match(/^compare\/[^.]+\.\.\.?(.+)$/)?.[1]
+      if (b) branches.add(decodeURIComponent(b))
+      const pr = rest.match(/^pull\/(\d+)/)?.[1]
+      if (pr) prs.add(pr)
+    }
+  }
+  return { branches: [...branches], prs: [...prs] }
+}
+
+async function renderThread(seq, n, { force = false } = {}) {
   const html = { Accept: 'application/vnd.github.html+json' }
   const [issue, comments] = await Promise.all([
-    gh(`/repos/${game.repo}/issues/${openIssue.number}`, { headers: html }),
-    gh(`/repos/${game.repo}/issues/${openIssue.number}/comments?per_page=100`, { headers: html }),
+    gh(`/repos/${game.repo}/issues/${n}`, { headers: html }),
+    gh(`/repos/${game.repo}/issues/${n}/comments?per_page=100`, { headers: html }),
   ])
-  const sig = issue.updated_at + comments.map((c) => c.id + c.updated_at).join()
-  if (sig === lastSig) return
-  lastSig = sig
-  const t = $('thread')
-  const atBottom = t.scrollHeight - t.scrollTop - t.clientHeight < 40
-  t.replaceChildren(bubble(issue.user.login, issue.body_html || ''),
-    ...comments.map((c) => bubble(c.user.login, c.body_html || '')))
-  if (atBottom) t.scrollTop = t.scrollHeight
+  if (seq !== viewSeq) return
+  $('title').textContent = issue.title
+  const sig = issue.updated_at + issue.state + comments.map((c) => c.id + c.updated_at).join()
+  if (!force && thread?.sig === sig) return
+  const seen = local.get('seen', {}); seen[`${game.repo}#${n}`] = comments.length; local.set('seen', seen)
+
+  const box = $('thread-scroll')
+  const atBottom = !thread?.sig || box.scrollHeight - box.scrollTop - box.clientHeight < 60
+  const all = [{ user: issue.user, body_html: issue.body_html, created_at: issue.created_at }, ...comments]
+  $('thread').replaceChildren(...all.map((c) => bubble(c.user.login, c.body_html || '', c.created_at)))
+  if (issue.state === 'closed') $('thread').insertAdjacentHTML('beforeend', '<p class="state">Chat đã đóng. Gửi tin mới sẽ không mở lại — hãy tạo chat mới.</p>')
+  $('thread-state').hidden = true
+
+  const last = all[all.length - 1]
+  thread = { n, sig, lastMine: last.user.login === auth.login ? last.created_at : null }
+  updateHint()
+  renderLinks(findLinks(all.map((c) => c.body_html || '')))
+  if (atBottom) box.scrollTop = box.scrollHeight
 }
 
-async function showThread(issue) {
-  openIssue = issue
-  lastSig = ''
-  $('list-bar').hidden = $('issues').hidden = true
-  $('thread').hidden = $('send').hidden = $('thread-bar').hidden = false
-  $('thread-title').textContent = `#${issue.number} ${issue.title}`
-  $('thread-link').href = issue.html_url
-  $('thread').replaceChildren()
-  await renderThread()
-  $('thread').scrollTop = $('thread').scrollHeight
-  startPoll()
+function renderLinks({ branches, prs }) {
+  const box = $('thread-links')
+  const items = [
+    ...branches.map((b) => { const a = document.createElement('a'); a.className = 'btn'; a.href = `#/review/${encodeURIComponent(b)}`; a.textContent = `Review ${b}`; return a }),
+    ...prs.map((p) => { const a = document.createElement('a'); a.className = 'btn ghost'; a.href = `https://github.com/${game.repo}/pull/${p}`; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `PR #${p}`; return a }),
+  ]
+  box.replaceChildren(...items)
+  box.hidden = !items.length
 }
 
-function startPoll() {
-  stopPoll()
-  pollTimer = setInterval(() => { if (!document.hidden && openIssue) renderThread().catch(showErr) }, 10000)
+// agent.yml runs one job per chat; a second queued message replaces the first queued one.
+function updateHint() {
+  const waiting = thread?.lastMine && minutesSince(thread.lastMine) < NO_REPLY_MIN
+  $('thread-hint').textContent = waiting
+    ? 'Agent chưa trả lời tin trước. Nếu gửi thêm nhiều tin khi agent đang chạy, tin xếp hàng có thể bị bỏ qua — nên gộp ý vào một tin.'
+    : ''
+  $('thread-hint').hidden = !waiting
 }
-function stopPoll() { clearInterval(pollTimer) }
 
-const withMention = (s) => (/@claude\b/.test(s) ? s : `@claude ${s}`)
-
-$('new-chat').onclick = async () => {
-  const text = prompt('Yêu cầu cho agent:')
-  if (!text?.trim()) return
-  await gh(`/repos/${game.repo}/labels`, { method: 'POST', body: JSON.stringify({ name: LABEL, color: '2f6feb' }) })
-    .catch(() => {}) // 422 = label already exists
-  const issue = await gh(`/repos/${game.repo}/issues`, {
-    method: 'POST',
-    body: JSON.stringify({ title: text.trim().slice(0, 70), body: withMention(text.trim()), labels: [LABEL] }),
-  })
-  showThread(issue)
-}
+const draftKey = (k) => `draft:${game.repo}:${k}`
+$('text').oninput = (e) => { autogrow(e.target); localStorage.setItem(draftKey(thread?.n), e.target.value) }
+$('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('send').requestSubmit() }
 
 $('send').onsubmit = async (e) => {
   e.preventDefault()
   const text = $('text').value.trim()
+  if (!text || !thread) return
+  const n = thread.n; const seq = viewSeq
+  $('send-btn').disabled = true
+  const pending = bubble(auth.login, '', null)
+  pending.classList.add('pending')
+  pending.querySelector('.body').textContent = text
+  $('thread').append(pending)
+  $('thread-scroll').scrollTop = $('thread-scroll').scrollHeight
+  $('text').value = ''; autogrow($('text'))
+  try {
+    await gh(`/repos/${game.repo}/issues/${n}/comments`, { method: 'POST', body: JSON.stringify({ body: withMention(text) }) })
+    localStorage.removeItem(draftKey(n))
+    if (seq === viewSeq) await renderThread(seq, n, { force: true })
+  } catch (err) {
+    pending.remove()
+    if (seq === viewSeq) { $('text').value = text; autogrow($('text')) }
+    fail(new Error(`Chưa gửi được: ${err.message}`))
+  } finally {
+    $('send-btn').disabled = false
+  }
+}
+
+// ---------- new chat ----------
+$('new-text').oninput = (e) => localStorage.setItem(draftKey('new'), e.target.value)
+$('new-form').onsubmit = async (e) => {
+  e.preventDefault()
+  const text = $('new-text').value.trim()
   if (!text) return
-  $('text').value = ''
-  await gh(`/repos/${game.repo}/issues/${openIssue.number}/comments`, {
-    method: 'POST', body: JSON.stringify({ body: withMention(text) }),
-  })
-  await renderThread()
-  $('thread').scrollTop = $('thread').scrollHeight
+  $('new-btn').disabled = true
+  try {
+    await gh(`/repos/${game.repo}/labels`, { method: 'POST', body: JSON.stringify({ name: LABEL, color: '2457c5' }) })
+      .catch(() => {}) // 422 = label exists
+    const title = stripMention(text.split('\n')[0]).slice(0, 80) || 'Chat với agent'
+    const issue = await gh(`/repos/${game.repo}/issues`, {
+      method: 'POST', body: JSON.stringify({ title, body: withMention(text), labels: [LABEL] }),
+    })
+    localStorage.removeItem(draftKey('new'))
+    $('new-text').value = ''
+    location.replace(`#/c/${issue.number}`)
+  } catch (err) {
+    fail(new Error(`Chưa tạo được chat: ${err.message}`))
+  } finally {
+    $('new-btn').disabled = false
+  }
 }
-$('back').onclick = () => listIssues().catch(showErr)
 
-// ---- review.html, served through sw.js at view/<owner>/<repo>/<sha>/<path> ----
-async function loadBranches() {
-  const repo = await gh(`/repos/${game.repo}`)
-  const branches = await gh(`/repos/${game.repo}/branches?per_page=100`)
-  branches.sort((a, b) => (a.name === repo.default_branch ? -1 : b.name === repo.default_branch ? 1 : 0))
-  $('branch').replaceChildren(...branches.map((b) => new Option(b.name, b.commit.sha)))
+// ---------- review ----------
+const REFS_Q = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
+  defaultBranchRef{name}
+  refs(refPrefix:"refs/heads/",first:100,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){nodes{
+    name target{... on Commit{oid committedDate messageHeadline}}}}}}`
+let refs = null // { repo, def, list: [{name, oid, date, headline}] }
+
+async function loadRefs(force) {
+  if (refs?.repo === game.repo && !force) return refs
+  const d = await gql(REFS_Q, repoVars())
+  refs = { repo: game.repo, def: d.repository.defaultBranchRef?.name,
+           list: d.repository.refs.nodes.map((n) => ({ name: n.name, oid: n.target.oid, date: n.target.committedDate, headline: n.target.messageHeadline })) }
+  return refs
 }
 
-async function showReview() {
-  await token() // refresh before the service worker uses it
-  await navigator.serviceWorker.ready
-  const src = `view/${game.repo}/${$('branch').value}/${game.review}`
-  $('review').src = src
+async function renderReview(seq, wanted, force) {
+  const r = await loadRefs(force)
+  if (seq !== viewSeq) return
+  const pick = r.list.find((b) => b.name === wanted) ?? r.list.find((b) => b.name === r.def) ?? r.list[0]
+  if (!pick) { $('review-state').textContent = 'Repo chưa có nhánh nào.'; return }
+  if (wanted && pick.name !== wanted) banner(`Không thấy nhánh “${wanted}”, đang mở ${pick.name}.`)
+  $('branch').replaceChildren(...r.list.map((b) => new Option(`${b.name}${b.name === r.def ? ' (mặc định)' : ''} · ${ago(b.date)}`, b.name)))
+  $('branch').value = pick.name
+  $('title').textContent = 'Review'
+  $('review-meta').textContent = `${pick.oid.slice(0, 7)} · ${pick.headline}`
+  const src = fx ? 'dev/review-sample.html' : `view/${game.repo}/${pick.oid}/${game.review}`
   $('open-full').href = src
-  $('review-msg').textContent = `${$('branch').selectedOptions[0].text} @ ${$('branch').value.slice(0, 7)}`
+  if ($('review').getAttribute('src') !== src) {
+    if (!fx) { await token(); await navigator.serviceWorker.ready } // fresh token before sw.js reads it
+    $('review-state').textContent = 'Đang tải review… lần đầu mở một commit có thể mất vài chục giây.'
+    $('review-state').hidden = false
+    $('review').src = src
+  }
+}
+$('review').onload = () => { $('review-state').hidden = true }
+$('branch').onchange = () => location.replace(`#/review/${encodeURIComponent($('branch').value)}`)
+$('reload').onclick = () => { const seq = viewSeq; renderReview(seq, $('branch').value, true).catch(fail) }
+
+// ---------- router ----------
+const VIEWS = ['view-list', 'view-thread', 'view-new', 'view-review']
+function show(view, { tabs = true, back = false, title = 'Agent Hub' } = {}) {
+  for (const v of VIEWS) $(v).hidden = v !== view
+  $('tabs').hidden = !tabs
+  $('back').hidden = !back
+  $('game').hidden = back || CONFIG.games.length < 2
+  $('title').textContent = title
+  $('tab-chat').toggleAttribute('aria-current', view === 'view-list')
+  $('tab-review').toggleAttribute('aria-current', view === 'view-review')
+  if (view === 'view-list') $('tab-chat').setAttribute('aria-current', 'page')
+  if (view === 'view-review') $('tab-review').setAttribute('aria-current', 'page')
 }
 
-// ---- tabs / game switch ----
-function tab(name) {
-  $('tab-chat').setAttribute('aria-pressed', name === 'chat')
-  $('tab-review').setAttribute('aria-pressed', name === 'review')
-  $('pane-chat').classList.toggle('on', name === 'chat')
-  $('pane-review').classList.toggle('on', name === 'review')
-  if (name === 'review' && !$('review').src) showReview().catch(showErr)
+function poll(fn, ms) {
+  clearInterval(pollTimer)
+  pollTimer = setInterval(() => { if (!document.hidden) fn().catch(fail) }, ms)
 }
-$('tab-chat').onclick = () => tab('chat')
-$('tab-review').onclick = () => tab('review')
-$('branch').onchange = () => showReview().catch(showErr)
-$('reload').onclick = async () => { await loadBranches(); await showReview() }
+
+function route() {
+  const seq = ++viewSeq
+  clearInterval(pollTimer)
+  const [, a, b] = location.hash.slice(1).split('/')
+  if (a === 'c' && /^\d+$/.test(b)) {
+    const n = Number(b)
+    show('view-thread', { tabs: false, back: true, title: `#${n}` })
+    if (thread?.n !== n) { thread = null; $('thread').replaceChildren(); $('thread-links').hidden = true; $('thread-state').textContent = 'Đang tải…'; $('thread-state').hidden = false }
+    $('text').value = localStorage.getItem(draftKey(n)) ?? ''; autogrow($('text'))
+    const go = () => renderThread(seq, n)
+    go().catch((e) => { if (seq === viewSeq && !thread) $('thread-state').textContent = 'Không mở được chat này.'; fail(e) }); poll(go, 10000)
+  } else if (a === 'new') {
+    show('view-new', { tabs: false, back: true, title: 'Chat mới' })
+    $('new-text').value = localStorage.getItem(draftKey('new')) ?? ''
+    $('new-text').focus()
+  } else if (a === 'review') {
+    show('view-review')
+    renderReview(seq, b ? decodeURIComponent(b) : null).catch(fail)
+  } else {
+    show('view-list')
+    const go = () => renderList(seq)
+    go().catch(fail); poll(go, 30000)
+  }
+}
+
+window.addEventListener('hashchange', () => { inApp++; banner(''); route() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && auth) route() })
+$('back').onclick = () => (inApp > 0 ? history.back() : location.replace('#/'))
 
 $('game').replaceChildren(...CONFIG.games.map((g, i) => new Option(g.repo.split('/')[1], i)))
-$('game').onchange = async () => {
+$('game').value = String(CONFIG.games.indexOf(game))
+$('game').onchange = () => {
   game = CONFIG.games[$('game').value]
-  $('review').removeAttribute('src')
-  await Promise.all([listIssues(), loadBranches()])
-  if ($('pane-review').classList.contains('on')) await showReview()
+  localStorage.setItem('game', $('game').value)
+  refs = null; thread = null; $('review').removeAttribute('src')
+  route()
 }
 
-function showErr(e) { console.error(e); alert(e.message) }
-
-// ---- boot ----
-navigator.serviceWorker.register('sw.js')
+// ---------- boot ----------
+if (FIXTURE) fx = await import('./dev/fixture.js')
+else navigator.serviceWorker.register('sw.js')
 try {
-  auth = await initAuth()
+  auth = fx ? fx.auth : await initAuth()
 } catch (e) {
   $('login-err').textContent = e.message
 }
 if (!auth) {
   $('login').hidden = false
-  document.querySelectorAll('.pane, header button, #game').forEach((el) => (el.hidden = true))
 } else {
-  if (!auth.login) { auth.login = (await gh('/user')).login; await saveAuth(auth) }
-  $('me').textContent = auth.login
-  await Promise.all([listIssues(), loadBranches()]).catch(showErr)
+  try {
+    if (!auth.login) { auth.login = (await gh('/user')).login; await saveAuth(auth) }
+    route()
+  } catch (e) { fail(e) }
 }
