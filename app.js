@@ -36,7 +36,11 @@ async function exchange(payload) {
 }
 
 async function token() {
-  if (auth.expires_at && Date.now() > auth.expires_at) auth = await exchange({ refresh_token: auth.refresh_token })
+  if (auth.expires_at && Date.now() > auth.expires_at) {
+    const login = auth.login
+    auth = await exchange({ refresh_token: auth.refresh_token })
+    if (login) { auth.login = login; await saveAuth(auth) }
+  }
   return auth.access_token
 }
 

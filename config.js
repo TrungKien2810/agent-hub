@@ -1,7 +1,7 @@
 // Public values only. client_secret lives in the Cloudflare Worker, never here.
 export const CONFIG = {
-  clientId: '',   // GitHub App "Client ID" (Iv23...)
-  workerUrl: '',  // e.g. https://agent-hub-auth.<you>.workers.dev
+  clientId: 'Iv23livjxSjb3DKgOuU7', // GitHub App "Client ID" (Iv23...)
+  workerUrl: 'https://agent-hub-auth.kientrung281005.workers.dev', // e.g. https://agent-hub-auth.<you>.workers.dev
   games: [
     { repo: 'trungkien2810/Sect-Master', review: 'review.html' },
   ],

@@ -15,9 +15,9 @@ with your own GitHub token, so this public repo holds no game content.
 
 - ✅ 1 Repo created (public). ✅ 2 Pages live at `https://trungkien2810.github.io/agent-hub/`
   (serves branch `claude/cool-mendel-2l3oxs`; verified HTTP 200). ✅ 3 GitHub App created + installed
-  on Sect-Master (user). ✅ 4 Cloudflare Worker deployed with `CLIENT_ID`/`CLIENT_SECRET`/`ALLOWED_ORIGIN` (user).
-- **NEXT 5**: user sends Client ID + Worker URL (both public) → fill `config.js` → push → user logs in on
-  the phone and opens Review. Never put the client secret in chat or in this repo.
+  on Sect-Master (user). ✅ 4 Worker `https://agent-hub-auth.kientrung281005.workers.dev` deployed (2026-11-29),
+  `CLIENT_ID` set; `CLIENT_SECRET` must be set by the user (`npx wrangler secret put CLIENT_SECRET` in `worker/`).
+- ✅ 5 `config.js` filled. NEXT: user logs in on the phone and opens Review.
 - Then: (a) check a Git LFS image renders through `sw.js` (unverified); (b) Sect-Master needs secrets
   `CLAUDE_CODE_OAUTH_TOKEN` + `CODEX_AUTH_JSON` before chat gets replies; first test = one small asset issue.
 - Open: Pages serves the dev branch, not `main` — merge via PR when the user wants.
