@@ -33,9 +33,11 @@ branch the agent links to becomes a one-tap "Review <branch>" button.
 
 - Routes live in the hash (`#/`, `#/c/<n>`, `#/new`, `#/review/<branch>`) so the phone's Back
   button works and the OAuth redirect stays `/agent-hub/`. The route survives login.
-- Chat status comes only from who wrote last and when (no bot text is matched):
-  `Chờ agent` → `Chưa thấy trả lời` after 70 min (workflow timeout 60). Unread dot = new
-  comments since you last opened that chat (localStorage).
+- Chat status comes only from who wrote last and when (no bot text is matched). claude-code-action
+  posts one comment per run and edits it, so time and the unread dot follow the comment's
+  `updatedAt`, and "Agent đã phản hồi" can still mean "working". Mine last → `Chờ agent`, then
+  `Chưa thấy trả lời` + a link to the Actions runs after 70 min (workflow timeout 60). The
+  "don't stack messages" hint shows for 70 min after any message of yours.
 - Drafts are kept per chat; a failed send puts the text back.
 - Dev: `python -m http.server` then open `http://127.0.0.1:<port>/?fixture#/` — fake data from
   `dev/fixture.js` (localhost only; real login cannot run locally).
@@ -77,6 +79,7 @@ the GitHub App installed on it, then one line in `config.js` → `games`.
 
 - Files in Git LFS: the service worker redirects to GitHub's `download_url`; not yet verified that a
   private-repo LFS image loads this way.
-- Token lives in the phone browser (IndexedDB), expires after 8h and is refreshed via the Worker.
+- Token lives in the phone browser (IndexedDB), expires after 8h and is refreshed via the Worker;
+  a failed refresh drops back to the login screen.
 - First open of a big `review.html` fetches every file once (~700 API calls for Sect-Master; limit
   5,000/h); later opens of the same commit come from the cache.

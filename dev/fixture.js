@@ -6,11 +6,11 @@ const t = (min) => new Date(Date.now() - min * 60000).toISOString()
 const long = 'Làm bộ sprite idle 8 frame cho nhân vật nữ, 64x64, nền trong, cùng palette với body-female.png; thêm một bản nhìn nghiêng nếu kịp. '.repeat(3)
 const issues = [
   { number: 14, title: 'Sprite idle cho nhân vật nữ — 8 frame, 64x64, cùng palette với body-female', state: 'OPEN', createdAt: t(30), author: { login: me }, bodyText: '@claude ' + long,
-    comments: { totalCount: 2, nodes: [{ author: { login: bot }, createdAt: t(5), bodyText: 'Xong 8 frame, QC 8/8 pass. Nhánh claude/issue-14-idle.' }] } },
-  { number: 13, title: 'Sửa lỗi chính tả trong HANDOFF', state: 'OPEN', createdAt: t(20), author: { login: me }, bodyText: '@claude sửa chính tả', comments: { totalCount: 0, nodes: [] } },
-  { number: 12, title: 'Icon kiếm', state: 'OPEN', createdAt: t(300), author: { login: me }, bodyText: '@claude icon kiếm 32px', comments: { totalCount: 0, nodes: [] } },
+    comments: { nodes: [{ author: { login: bot }, createdAt: t(25), updatedAt: t(5), bodyText: 'Xong 8 frame, QC 8/8 pass. Nhánh claude/issue-14-idle.' }] } },
+  { number: 13, title: 'Sửa lỗi chính tả trong HANDOFF', state: 'OPEN', createdAt: t(20), author: { login: me }, bodyText: '@claude sửa chính tả', comments: { nodes: [] } },
+  { number: 12, title: 'Icon kiếm', state: 'OPEN', createdAt: t(300), author: { login: me }, bodyText: '@claude icon kiếm 32px', comments: { nodes: [] } },
   { number: 9, title: 'Thử pipeline', state: 'CLOSED', createdAt: t(3000), author: { login: me }, bodyText: '@claude hello',
-    comments: { totalCount: 1, nodes: [{ author: { login: bot }, createdAt: t(2900), bodyText: 'Chào, pipeline chạy ổn.' }] } },
+    comments: { nodes: [{ author: { login: bot }, createdAt: t(2900), updatedAt: t(2890), bodyText: 'Chào, pipeline chạy ổn.' }] } },
 ]
 const refs = [
   { name: 'claude/issue-14-idle', target: { oid: 'a'.repeat(40), committedDate: t(5), messageHeadline: 'feat: idle sprite 8 frames (lane QC 8/8)' } },
@@ -19,8 +19,8 @@ const refs = [
 const html = (s) => `<p>${s}</p>`
 const thread = {
   14: [
-    { id: 1, user: { login: bot }, created_at: t(25), updated_at: t(5), body_html: html('Đang làm: brief → lane codex → QC.') },
-    { id: 2, user: { login: bot }, created_at: t(5), updated_at: t(5), body_html: html('Xong 8 frame, QC 8/8 pass.') +
+    // claude-code-action: one comment created when the run starts, edited until it finishes
+    { id: 2, user: { login: bot }, created_at: t(25), updated_at: t(5), body_html: html('Xong 8 frame, QC 8/8 pass.') +
       '<p><a href="https://github.com/trungkien2810/Sect-Master/tree/claude/issue-14-idle">View branch</a> · <a href="https://github.com/trungkien2810/Sect-Master/compare/master...claude/issue-14-idle?quick_pull=1">Create PR ➔</a></p><pre>tempart/idle/frame_01.png … frame_08.png</pre>' },
   ],
 }
@@ -47,7 +47,7 @@ export async function gh(path, opts = {}) {
   if (path.endsWith('/labels')) throw new Error('422')
   if (path.endsWith('/issues') && opts.method === 'POST') {
     const b = JSON.parse(opts.body); const n = 15 + issues.length
-    issues.unshift({ number: n, title: b.title, state: 'OPEN', createdAt: new Date().toISOString(), author: { login: me }, bodyText: b.body, comments: { totalCount: 0, nodes: [] } })
+    issues.unshift({ number: n, title: b.title, state: 'OPEN', createdAt: new Date().toISOString(), author: { login: me }, bodyText: b.body, comments: { nodes: [] } })
     return delay({ number: n })
   }
   throw new Error(`fixture: no route for ${path}`)

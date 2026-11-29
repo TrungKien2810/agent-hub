@@ -51,7 +51,7 @@ async function exchange(payload) {
 async function token() {
   if (auth.expires_at && Date.now() > auth.expires_at) {
     const login = auth.login
-    auth = await exchange({ refresh_token: auth.refresh_token })
+    try { auth = await exchange({ refresh_token: auth.refresh_token }) } catch { return signedOut() } // revoked/expired → login screen
     if (login) { auth.login = login; await saveAuth(auth) }
   }
   return auth.access_token
@@ -130,18 +130,23 @@ $('login-btn').onclick = () => {
 const LIST_Q = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
   issues(labels:["${LABEL}"],first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{
     number title state createdAt author{login} bodyText
-    comments(last:1){totalCount nodes{author{login} createdAt bodyText}}}}}}`
+    comments(last:1){nodes{author{login} createdAt updatedAt bodyText}}}}}}`
+
+// claude-code-action posts ONE comment when a run starts and keeps editing it, so "activity" is
+// the comment's updatedAt, and "Agent đã phản hồi" may still mean "working".
+const seenAt = (n) => { const v = local.get('seen', {})[`${game.repo}#${n}`]; return typeof v === 'string' ? v : '' }
+function markSeen(n, iso) { const s = local.get('seen', {}); s[`${game.repo}#${n}`] = iso; local.set('seen', s) }
 
 function chatStatus(it) {
-  const last = it.comments.nodes[0] ?? { author: it.author, createdAt: it.createdAt, bodyText: it.bodyText }
+  const c = it.comments.nodes[0]
+  const last = c ?? { author: it.author, createdAt: it.createdAt, updatedAt: it.createdAt, bodyText: it.bodyText }
   const mine = last.author?.login === auth.login
-  const seen = local.get('seen', {})[`${game.repo}#${it.number}`] ?? 0
   let tag
   if (it.state === 'CLOSED') tag = ['closed', 'Đã đóng']
-  else if (!mine) tag = ['reply', 'Agent đã trả lời']
+  else if (!mine) tag = ['reply', 'Agent đã phản hồi']
   else if (minutesSince(last.createdAt) > NO_REPLY_MIN) tag = ['wait', 'Chưa thấy trả lời']
   else tag = ['wait', 'Chờ agent']
-  return { last, mine, tag, unread: it.state !== 'CLOSED' && !mine && it.comments.totalCount > seen }
+  return { last, mine, tag, at: last.updatedAt, unread: it.state !== 'CLOSED' && !mine && last.updatedAt > seenAt(it.number) }
 }
 
 async function renderList(seq) {
@@ -157,7 +162,7 @@ async function renderList(seq) {
     a.href = `#/c/${it.number}`
     a.querySelector('.c-title').textContent = it.title
     if (s.unread) a.querySelector('.c-title').insertAdjacentHTML('afterbegin', '<span class="new" aria-label="mới"></span>')
-    a.querySelector('.c-time').textContent = ago(s.last.createdAt)
+    a.querySelector('.c-time').textContent = ago(s.at)
     a.querySelector('.tag').className = `tag ${s.tag[0]}`
     a.querySelector('.tag').textContent = s.tag[1]
     a.querySelector('.c-text').textContent = `${s.mine ? 'Bạn: ' : ''}${stripMention(s.last.bodyText).slice(0, 120)}`
@@ -168,15 +173,16 @@ async function renderList(seq) {
 }
 
 // ---------- thread ----------
-let thread = null // { n, sig, lastMineAt }
+let thread = null // { n, sig, myLatest, lastIsMine, closed }
 
-function bubble(author, html, when) {
+function bubble(author, html, when, edited) {
   const d = document.createElement('div')
   d.className = 'msg' + (author === auth.login ? ' me' : '')
   d.innerHTML = `<div class="who"><span></span> · <time></time></div><div class="body"></div>`
   d.querySelector('.who span').textContent = author === auth.login ? 'Bạn' : author.endsWith("[bot]") ? 'Agent' : author
   d.querySelector('time').textContent = when ? ago(when) : 'đang gửi…'
   if (when) d.querySelector('time').dateTime = when
+  if (when && edited && new Date(edited) - new Date(when) > 60000) d.querySelector('time').textContent += ` · cập nhật ${ago(edited)}`
   d.querySelector('.body').innerHTML = html // GitHub-rendered body_html, already sanitized
   return d
 }
@@ -209,17 +215,18 @@ async function renderThread(seq, n, { force = false } = {}) {
   $('title').textContent = issue.title
   const sig = issue.updated_at + issue.state + comments.map((c) => c.id + c.updated_at).join()
   if (!force && thread?.sig === sig) return
-  const seen = local.get('seen', {}); seen[`${game.repo}#${n}`] = comments.length; local.set('seen', seen)
+  markSeen(n, comments.reduce((m, c) => (c.updated_at > m ? c.updated_at : m), ''))
 
   const box = $('thread-scroll')
   const atBottom = !thread?.sig || box.scrollHeight - box.scrollTop - box.clientHeight < 60
-  const all = [{ user: issue.user, body_html: issue.body_html, created_at: issue.created_at }, ...comments]
-  $('thread').replaceChildren(...all.map((c) => bubble(c.user.login, c.body_html || '', c.created_at)))
+  const all = [{ user: issue.user, body_html: issue.body_html, created_at: issue.created_at, updated_at: issue.created_at }, ...comments]
+  $('thread').replaceChildren(...all.map((c) => bubble(c.user.login, c.body_html || '', c.created_at, c.updated_at)))
   if (issue.state === 'closed') $('thread').insertAdjacentHTML('beforeend', '<p class="state">Chat đã đóng. Gửi tin mới sẽ không mở lại — hãy tạo chat mới.</p>')
   $('thread-state').hidden = true
 
   const last = all[all.length - 1]
-  thread = { n, sig, lastMine: last.user.login === auth.login ? last.created_at : null }
+  const myLatest = all.filter((c) => c.user.login === auth.login).pop()?.created_at ?? null
+  thread = { n, sig, myLatest, lastIsMine: last.user.login === auth.login, closed: issue.state === 'closed' }
   updateHint()
   renderLinks(findLinks(all.map((c) => c.body_html || '')))
   if (atBottom) box.scrollTop = box.scrollHeight
@@ -235,13 +242,20 @@ function renderLinks({ branches, prs }) {
   box.hidden = !items.length
 }
 
-// agent.yml runs one job per chat; a second queued message replaces the first queued one.
+// agent.yml runs one job per chat (concurrency group, no cancel-in-progress): while one runs, only
+// one more waits; a newer message replaces the waiting one. Warn whenever a run may be in flight.
 function updateHint() {
-  const waiting = thread?.lastMine && minutesSince(thread.lastMine) < NO_REPLY_MIN
-  $('thread-hint').textContent = waiting
-    ? 'Agent chưa trả lời tin trước. Nếu gửi thêm nhiều tin khi agent đang chạy, tin xếp hàng có thể bị bỏ qua — nên gộp ý vào một tin.'
-    : ''
-  $('thread-hint').hidden = !waiting
+  const h = $('thread-hint')
+  const age = thread?.myLatest ? minutesSince(thread.myLatest) : Infinity
+  if (!thread || thread.closed) h.hidden = true
+  else if (age < NO_REPLY_MIN) {
+    h.textContent = 'Agent có thể vẫn đang chạy tin trước của bạn. Gửi thêm nhiều tin lúc này thì tin đang xếp hàng có thể bị bỏ qua — nên gộp ý vào một tin.'
+    h.hidden = false
+  } else if (thread.lastIsMine) {
+    h.innerHTML = 'Chưa thấy agent trả lời. <a target="_blank" rel="noopener">Xem lần chạy trên GitHub Actions</a> để biết vì sao.'
+    h.querySelector('a').href = `https://github.com/${game.repo}/actions/workflows/agent.yml`
+    h.hidden = false
+  } else h.hidden = true
 }
 
 const draftKey = (k) => `draft:${game.repo}:${k}`
