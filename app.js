@@ -288,7 +288,7 @@ $('night-stop').onclick = async () => {
   $('night-stop').disabled = true
   try {
     await gh(`/repos/${game.repo}/issues/${n}/labels/${NIGHT}`, { method: 'DELETE' })
-    banner('Đã tắt chạy đêm. Lượt đang chạy (nếu có) vẫn làm xong rồi mới dừng.')
+    banner('Đã tắt chạy đêm. Lượt đang chạy (và lượt đang xếp hàng, nếu có) vẫn làm xong rồi mới dừng.')
     if (seq === viewSeq) await renderThread(seq, n, { force: true })
   } catch (err) { fail(new Error(`Chưa tắt được: ${err.message}`)) }
   finally { $('night-stop').disabled = false }
