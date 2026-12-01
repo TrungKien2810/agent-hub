@@ -71,6 +71,34 @@ stopped. Rules: Sect-Master `.agent/night-loop.md`, chain logic `.agent/night-ch
 - Cost: Sect-Master is private; a full night ≈ 10 × ≤ 50 min of Actions (free plan 2000 min/month).
 - Avoid chatting on another issue during the night: two runs refreshing the Codex login at once can
   break it.
+- **Dừng** removes the label. The run in progress finishes its hop, then posts "Đã dừng chạy đêm theo
+  yêu cầu" and does not chain. A hop already queued checks the label again when it starts
+  (`.agent/night-gate.sh`), skips Claude and posts "bỏ qua lượt K". Closing the chat also stops it.
+
+### Việc còn lại — chạy đêm (ghi 2026-12-01, bạn làm sau)
+1. [ ] **Merge Sect-Master PR #6** (`night-loop` → `master`):
+   https://github.com/TrungKien2810/Sect-Master/pull/6. Until then the Chạy đêm toggle only runs
+   1 hop, so do not use it before merging.
+2. [ ] **Give `SECRETS_PAT` Issues permission:** GitHub → Settings → Developer settings → Personal
+   access tokens → Fine-grained tokens → the token saved as `SECRETS_PAT` → Edit → Repository
+   permissions → **Issues: Read and write** → Save. If GitHub gives you a new token value, set it
+   again: `gh secret set SECRETS_PAT -R TrungKien2810/Sect-Master`.
+3. [ ] **Cheap test night:** new chat, tick Chạy đêm, send "2 icon 32px, mỗi lượt chỉ làm 1 icon".
+   Expected:
+   - hop 2 starts by itself (a "Bạn" comment saying "tiếp tục chạy đêm (lượt 2/10)", and the run is
+     not skipped);
+   - it ends with "hết việc trong hàng đợi", the label is gone, and
+     `tempart/_night/issue-<N>.md` is on `agent-review`.
+4. [ ] **Test Dừng on a real run:** start a night, press Dừng while hop 1 is running → after hop 1
+   you get "Đã dừng chạy đêm theo yêu cầu", no hop 2. Then press Dừng while hop 2 is queued →
+   "bỏ qua lượt 2" and no agent run.
+5. [ ] Not yet verified on the runner: when a hop is killed at 50 min, the merge step falls back to the
+   newest `claude/issue-N-*` branch so the work still lands in `agent-review`. Check it the first time
+   a hop runs into the timeout (Actions log of "Merge this run into agent-review").
+6. [ ] Check Actions minutes before each night: GitHub → Settings → Billing → Usage. My `gh` token
+   lacks the `user` scope, so I cannot read it.
+7. [ ] Optional: delete the worktree `D:/Edu/GameDev/sm-night` after the merge:
+   `git -C D:/Edu/GameDev/Sect-Master worktree remove ../sm-night`.
 
 ## Setup (once)
 
