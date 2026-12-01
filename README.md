@@ -78,7 +78,7 @@ stopped. Rules: Sect-Master `.agent/night-loop.md`, chain logic `.agent/night-ch
 ### Việc còn lại — chạy đêm (ghi 2026-12-01, bạn làm sau)
 1. [x] **Merge Sect-Master PR #6** (`night-loop` → `master`): merged 2026-12-01. Before this
    the toggle ran only 1 hop, because issue workflows always run from `master`.
-2. [ ] **Give `SECRETS_PAT` Issues permission:** GitHub → Settings → Developer settings → Personal
+2. [x] (done 2026-12-01) **Give `SECRETS_PAT` Issues permission:** GitHub → Settings → Developer settings → Personal
    access tokens → Fine-grained tokens → the token saved as `SECRETS_PAT` → Edit → Repository
    permissions → **Issues: Read and write** → Save. If GitHub gives you a new token value, set it
    again: `gh secret set SECRETS_PAT -R TrungKien2810/Sect-Master`.
