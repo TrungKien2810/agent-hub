@@ -76,9 +76,8 @@ stopped. Rules: Sect-Master `.agent/night-loop.md`, chain logic `.agent/night-ch
   (`.agent/night-gate.sh`), skips Claude and posts "bỏ qua lượt K". Closing the chat also stops it.
 
 ### Việc còn lại — chạy đêm (ghi 2026-12-01, bạn làm sau)
-1. [ ] **Merge Sect-Master PR #6** (`night-loop` → `master`):
-   https://github.com/TrungKien2810/Sect-Master/pull/6. Until then the Chạy đêm toggle only runs
-   1 hop, so do not use it before merging.
+1. [x] **Merge Sect-Master PR #6** (`night-loop` → `master`): merged 2026-12-01. Before this
+   the toggle ran only 1 hop, because issue workflows always run from `master`.
 2. [ ] **Give `SECRETS_PAT` Issues permission:** GitHub → Settings → Developer settings → Personal
    access tokens → Fine-grained tokens → the token saved as `SECRETS_PAT` → Edit → Repository
    permissions → **Issues: Read and write** → Save. If GitHub gives you a new token value, set it
