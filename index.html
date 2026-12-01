@@ -38,6 +38,8 @@
     --reply-bg: #e3f5ea;
     --closed: #565f6e;
     --closed-bg: #ebeff4;
+    --night: #3b2a7a;
+    --night-bg: #ece8fb;
 
     /* Typography */
     --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -94,6 +96,8 @@
       --wait-bg: #332810;
       --reply: #6fd491;
       --reply-bg: #132c1d;
+      --night: #c9bcff;
+      --night-bg: #261f45;
       --closed: #9aa3b2;
       --closed-bg: #21262f;
     }
@@ -307,6 +311,7 @@
   .tag.wait { color: var(--wait); background: var(--wait-bg); }
   .tag.reply { color: var(--reply); background: var(--reply-bg); }
   .tag.closed { color: var(--closed); background: var(--closed-bg); }
+  .tag.night { color: var(--night); background: var(--night-bg); }
 
   /* Loading skeleton for chat list */
   .skeleton-list { list-style: none; margin: 0; padding: 0; background: var(--panel); }
@@ -389,6 +394,11 @@
     border-top: 1px solid var(--line);
   }
 
+  .night-bar { padding: 0 var(--s3); border-top: 1px solid var(--line); background: var(--panel); font-size: var(--text-sm); line-height: 1.35; }
+  .night-opt { display: flex; align-items: center; gap: var(--s2); min-height: var(--hit); color: var(--muted); cursor: pointer; }
+  .night-opt input { width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
+  .night-on { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--hit); color: var(--muted); }
+  .night-on .btn { min-height: 36px; padding-block: 0; flex-shrink: 0; }
   form.compose {
     display: flex;
     gap: var(--s2);
@@ -584,6 +594,13 @@
       <div id="thread"></div>
     </div>
     <p class="hint" id="thread-hint" hidden></p>
+    <div class="night-bar" id="night-bar" hidden>
+      <label class="night-opt" id="night-opt"><input type="checkbox" id="night-toggle"> <span>Chạy đêm: tự làm tiếp tới khi Claude hoặc Codex hết usage</span></label>
+      <div class="night-on" id="night-on" hidden>
+        <span><span class="tag night">Đang chạy đêm</span> tự làm tiếp tới khi hết usage</span>
+        <button type="button" class="btn ghost" id="night-stop">Dừng</button>
+      </div>
+    </div>
     <form class="compose" id="send">
       <label class="sr" for="text">Tin nhắn cho agent</label>
       <textarea id="text" rows="1" placeholder="Nhắn cho agent…" enterkeyhint="enter"></textarea>
@@ -596,6 +613,7 @@
       <label for="new-text">Yêu cầu cho agent</label>
       <span class="muted">Dòng đầu là tiêu đề. Ghi rõ việc cần làm, kích thước và file tham chiếu nếu có.</span>
       <textarea id="new-text" placeholder="Ví dụ: Làm bộ sprite idle 8 frame 64x64 cho nhân vật nữ…" required></textarea>
+      <label class="night-opt"><input type="checkbox" id="new-night"> <span>Chạy đêm: làm hết danh sách, tự làm tiếp tới khi Claude hoặc Codex hết usage (mỗi lượt tốn tới ~50 phút Actions)</span></label>
       <button class="btn" id="new-btn" disabled>Gửi cho agent</button>
     </form>
   </section>

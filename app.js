@@ -5,6 +5,9 @@ import { CONFIG } from './config.js'
 //   #/new         new chat           #/review[/<branch>]
 const $ = (id) => document.getElementById(id)
 const LABEL = 'agent-chat'
+// Night loop (Sect-Master .agent/night-loop.md): with this label each agent run starts the next one
+// until Claude or Codex runs out of usage; the workflow removes it when the night ends.
+const NIGHT = 'night-loop'
 const NO_REPLY_MIN = 70 // agent.yml timeout is 60 min
 const FIXTURE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('fixture')
 let fx = null // dev fixture module (localhost only)
@@ -129,7 +132,7 @@ $('login-btn').onclick = () => {
 // ---------- chat list ----------
 const LIST_Q = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
   issues(labels:["${LABEL}"],first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{
-    number title state createdAt author{login} bodyText
+    number title state createdAt author{login} bodyText labels(first:10){nodes{name}}
     comments(last:1){nodes{author{login} createdAt updatedAt bodyText}}}}}}`
 
 // claude-code-action posts ONE comment when a run starts and keeps editing it, so "activity" is
@@ -171,6 +174,7 @@ async function renderList(seq) {
     a.querySelector('.tag').className = `tag ${s.tag[0]}`
     a.querySelector('.tag').textContent = s.tag[1]
     a.querySelector('.c-text').textContent = `${s.mine ? 'Bạn: ' : ''}${stripMention(s.last.bodyText).slice(0, 120)}`
+    if (it.state === 'OPEN' && it.labels?.nodes.some((l) => l.name === NIGHT)) a.querySelector('.tag').insertAdjacentHTML('afterend', '<span class="tag night">Chạy đêm</span>')
     return li
   }))
   $('chats-state').textContent = items.length ? '' : 'Chưa có chat nào. Bấm “Chat mới” bên dưới để giao việc đầu tiên cho agent.'
@@ -178,7 +182,7 @@ async function renderList(seq) {
 }
 
 // ---------- thread ----------
-let thread = null // { n, sig, myLatest, lastIsMine, closed }
+let thread = null // { n, sig, myLatest, lastIsMine, closed, night }
 
 function bubble(author, html, when, edited) {
   const d = document.createElement('div')
@@ -218,7 +222,7 @@ async function renderThread(seq, n, { force = false } = {}) {
   ])
   if (seq !== viewSeq) return
   $('title').textContent = issue.title
-  const sig = issue.updated_at + issue.state + comments.map((c) => c.id + c.updated_at).join()
+  const sig = issue.updated_at + issue.state + (issue.labels ?? []).map((l) => l.name).join() + comments.map((c) => c.id + c.updated_at).join()
   if (!force && thread?.sig === sig) return
   markSeen(n, comments.reduce((m, c) => (c.updated_at > m ? c.updated_at : m), ''))
 
@@ -231,8 +235,10 @@ async function renderThread(seq, n, { force = false } = {}) {
 
   const last = all[all.length - 1]
   const myLatest = all.filter((c) => c.user.login === auth.login).pop()?.created_at ?? null
-  thread = { n, sig, myLatest, lastIsMine: last.user.login === auth.login, closed: issue.state === 'closed' }
+  thread = { n, sig, myLatest, lastIsMine: last.user.login === auth.login, closed: issue.state === 'closed',
+             night: (issue.labels ?? []).some((l) => l.name === NIGHT) }
   updateHint()
+  renderNight()
   renderLinks(findLinks(all.map((c) => c.body_html || '')))
   if (atBottom) box.scrollTop = box.scrollHeight
 }
@@ -264,9 +270,36 @@ function updateHint() {
   } else h.hidden = true
 }
 
+// Night loop: off -> a checkbox that makes the next send start the night; on -> a line + Dừng.
+function renderNight() {
+  const on = !!thread?.night
+  $('night-bar').hidden = !thread || thread.closed
+  $('night-on').hidden = !on
+  $('night-opt').hidden = on
+  if (on) $('night-toggle').checked = false
+  syncSendBtn()
+}
+const ensureLabel = (name, color) =>
+  gh(`/repos/${game.repo}/labels`, { method: 'POST', body: JSON.stringify({ name, color }) }).catch(() => {}) // 422 = exists
+$('night-toggle').onchange = () => syncSendBtn()
+$('night-stop').onclick = async () => {
+  if (!thread || sending) return
+  const n = thread.n; const seq = viewSeq
+  $('night-stop').disabled = true
+  try {
+    await gh(`/repos/${game.repo}/issues/${n}/labels/${NIGHT}`, { method: 'DELETE' })
+    banner('Đã tắt chạy đêm. Lượt đang chạy (nếu có) vẫn làm xong rồi mới dừng.')
+    if (seq === viewSeq) await renderThread(seq, n, { force: true })
+  } catch (err) { fail(new Error(`Chưa tắt được: ${err.message}`)) }
+  finally { $('night-stop').disabled = false }
+}
+
 const draftKey = (k) => `draft:${game.repo}:${k}`
 let sending = false // a send/create is in flight: keep its button off so one tap = one agent run
-const syncSendBtn = () => { $('send-btn').disabled = sending || !$('text').value.trim() }
+const syncSendBtn = () => {
+  $('send-btn').disabled = sending || !$('text').value.trim()
+  $('send-btn').textContent = $('night-toggle').checked && !thread?.night ? 'Gửi · chạy đêm' : 'Gửi'
+}
 const syncNewBtn = () => { $('new-btn').disabled = sending || !$('new-text').value.trim() }
 $('text').oninput = (e) => { autogrow(e.target); localStorage.setItem(draftKey(thread?.n), e.target.value); syncSendBtn() }
 $('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('send').requestSubmit() }
@@ -285,6 +318,12 @@ $('send').onsubmit = async (e) => {
   $('thread-scroll').scrollTop = $('thread-scroll').scrollHeight
   $('text').value = ''; autogrow($('text'))
   try {
+    // The label must be on the issue before the comment: the workflow reads it from the event.
+    if ($('night-toggle').checked && !thread.night) {
+      await ensureLabel(NIGHT, '3b2a7a')
+      await gh(`/repos/${game.repo}/issues/${n}/labels`, { method: 'POST', body: JSON.stringify({ labels: [NIGHT] }) })
+      $('night-toggle').checked = false
+    }
     await gh(`/repos/${game.repo}/issues/${n}/comments`, { method: 'POST', body: JSON.stringify({ body: withMention(text) }) })
     localStorage.removeItem(draftKey(n))
     if (seq === viewSeq) await renderThread(seq, n, { force: true })
@@ -305,14 +344,15 @@ $('new-form').onsubmit = async (e) => {
   if (!text || sending) return
   sending = true; syncNewBtn()
   try {
-    await gh(`/repos/${game.repo}/labels`, { method: 'POST', body: JSON.stringify({ name: LABEL, color: '2457c5' }) })
-      .catch(() => {}) // 422 = label exists
+    const night = $('new-night').checked
+    await ensureLabel(LABEL, '2457c5')
+    if (night) await ensureLabel(NIGHT, '3b2a7a')
     const title = stripMention(text.split('\n')[0]).slice(0, 80) || 'Chat với agent'
     const issue = await gh(`/repos/${game.repo}/issues`, {
-      method: 'POST', body: JSON.stringify({ title, body: withMention(text), labels: [LABEL] }),
+      method: 'POST', body: JSON.stringify({ title, body: withMention(text), labels: night ? [LABEL, NIGHT] : [LABEL] }),
     })
     localStorage.removeItem(draftKey('new'))
-    $('new-text').value = ''
+    $('new-text').value = ''; $('new-night').checked = false
     location.replace(`#/c/${issue.number}`)
   } catch (err) {
     fail(new Error(`Chưa tạo được chat: ${err.message}`))
@@ -390,7 +430,7 @@ function route() {
   if (a === 'c' && /^\d+$/.test(b)) {
     const n = Number(b)
     show('view-thread', { tabs: false, back: true, title: `#${n}` })
-    if (thread?.n !== n) { thread = null; $('thread').replaceChildren(); $('thread-links').hidden = true; $('thread-state').textContent = 'Đang tải…'; $('thread-state').hidden = false }
+    if (thread?.n !== n) { thread = null; $('thread').replaceChildren(); $('thread-links').hidden = true; $('night-bar').hidden = true; $('night-toggle').checked = false; $('thread-state').textContent = 'Đang tải…'; $('thread-state').hidden = false }
     $('text').value = localStorage.getItem(draftKey(n)) ?? ''; autogrow($('text'))
     const go = () => renderThread(seq, n)
     go().catch((e) => { if (seq === viewSeq && !thread) $('thread-state').textContent = 'Không mở được chat này.'; fail(e) }); poll(go, 10000)

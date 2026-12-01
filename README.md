@@ -57,6 +57,21 @@ width), inline SVG icons + tab icons, list skeleton, status badges, Send/Create 
 or in flight (one tap = one agent run), landscape (max-height 480px) compaction. Verified by fixture
 Playwright at 320/375/768/1280 + 740x360, light + dark: no overflow, no target < 44px, flows walked.
 
+## Night loop / chạy đêm (2026-12-01)
+
+Tick "Chạy đêm" in a chat (or on a new chat) → the app adds the `night-loop` label, then sends.
+Sect-Master's agent.yml then chains runs (≤ 50 min each) until Claude or Codex runs out of usage,
+the queue `tempart/_night/issue-<N>.md` is empty, 10 runs are done, or you press **Dừng** (removes
+the label; the run in progress still finishes). The workflow removes the label and posts why it
+stopped. Rules: Sect-Master `.agent/night-loop.md`, chain logic `.agent/night-chain.sh`.
+
+- Each next run is started by a comment `@claude tiếp tục chạy đêm (lượt K/10)` posted **as you**
+  through `SECRETS_PAT` (comments by the job token never trigger workflows), so it shows as "Bạn".
+  `SECRETS_PAT` needs **Issues: Read and write** on Sect-Master besides Secrets.
+- Cost: Sect-Master is private; a full night ≈ 10 × ≤ 50 min of Actions (free plan 2000 min/month).
+- Avoid chatting on another issue during the night: two runs refreshing the Codex login at once can
+  break it.
+
 ## Setup (once)
 
 1. **Pages**: repo Settings → Pages → Deploy from branch `main`, folder `/`.

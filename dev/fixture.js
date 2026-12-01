@@ -7,7 +7,7 @@ const long = 'Làm bộ sprite idle 8 frame cho nhân vật nữ, 64x64, nền t
 const issues = [
   { number: 14, title: 'Sprite idle cho nhân vật nữ — 8 frame, 64x64, cùng palette với body-female', state: 'OPEN', createdAt: t(30), author: { login: me }, bodyText: '@claude ' + long,
     comments: { nodes: [{ author: { login: bot }, createdAt: t(25), updatedAt: t(5), bodyText: 'Xong 8 frame, QC 8/8 pass. Nhánh claude/issue-14-idle.' }] } },
-  { number: 13, title: 'Sửa lỗi chính tả trong HANDOFF', state: 'OPEN', createdAt: t(20), author: { login: me }, bodyText: '@claude sửa chính tả', comments: { nodes: [] } },
+  { number: 13, title: 'Sửa lỗi chính tả trong HANDOFF', state: 'OPEN', labels: { nodes: [{ name: 'night-loop' }] }, createdAt: t(20), author: { login: me }, bodyText: '@claude sửa chính tả', comments: { nodes: [] } },
   { number: 12, title: 'Icon kiếm', state: 'OPEN', createdAt: t(300), author: { login: me }, bodyText: '@claude icon kiếm 32px', comments: { nodes: [] } },
   { number: 9, title: 'Thử pipeline', state: 'CLOSED', createdAt: t(3000), author: { login: me }, bodyText: '@claude hello',
     comments: { nodes: [{ author: { login: bot }, createdAt: t(2900), updatedAt: t(2890), bodyText: 'Chào, pipeline chạy ổn.' }] } },
@@ -46,12 +46,18 @@ export async function gh(path, opts = {}) {
   if ((m = path.match(/issues\/(\d+)$/))) {
     const it = issues.find((i) => i.number === Number(m[1]))
     if (!it) throw new Error('GitHub 404: Not Found')
-    return delay({ title: it.title, state: it.state.toLowerCase(), updated_at: t(5), created_at: it.createdAt, user: it.author, body_html: html(it.bodyText) })
+    return delay({ title: it.title, state: it.state.toLowerCase(), updated_at: t(5), created_at: it.createdAt, user: it.author, body_html: html(it.bodyText), labels: it.labels?.nodes ?? [] })
+  }
+  if ((m = path.match(/issues\/(\d+)\/labels(?:\/(.+))?$/))) {
+    const it = issues.find((i) => i.number === Number(m[1])); const names = (it.labels ??= { nodes: [] }).nodes
+    if (opts.method === 'DELETE') it.labels.nodes = names.filter((l) => l.name !== m[2])
+    else for (const name of JSON.parse(opts.body).labels) if (!names.some((l) => l.name === name)) names.push({ name })
+    return delay(it.labels.nodes)
   }
   if (path.endsWith('/labels')) throw new Error('422')
   if (path.endsWith('/issues') && opts.method === 'POST') {
     const b = JSON.parse(opts.body); const n = 15 + issues.length
-    issues.unshift({ number: n, title: b.title, state: 'OPEN', createdAt: new Date().toISOString(), author: { login: me }, bodyText: b.body, comments: { nodes: [] } })
+    issues.unshift({ number: n, title: b.title, state: 'OPEN', createdAt: new Date().toISOString(), author: { login: me }, bodyText: b.body, labels: { nodes: (b.labels ?? []).map((name) => ({ name })) }, comments: { nodes: [] } })
     return delay({ number: n })
   }
   throw new Error(`fixture: no route for ${path}`)
