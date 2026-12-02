@@ -104,8 +104,10 @@ const withMention = (s) => {
   return new RegExp(`@${agent}\b`).test(s) ? s : `@${agent} ${s}`
 }
 const stripMention = (s) => s.replace(/^@(claude|codex)\s*/, '')
-// Claude's run failed on usage: claude-code-action / agent.yml / night-chain wording.
-const CLAUDE_OUT = /usage limit|hit your limit|out of extra usage|Claude hết usage/i
+// Claude's last run failed or hit its usage limit. No real usage-limit comment seen yet, so match the
+// generic failures too: claude-code-action's "Claude encountered an error", agent.yml's "Agent run
+// failed", night-chain's "Claude hết usage".
+const CLAUDE_OUT = /usage limit|hit your limit|out of extra usage|Claude hết usage|Claude encountered an error|Agent run failed/i
 
 function banner(msg) {
   $('banner-text').textContent = msg
@@ -289,7 +291,7 @@ function updateHint() {
   const age = thread?.myLatest ? minutesSince(thread.myLatest) : Infinity
   if (!thread || thread.closed) h.hidden = true
   else if (thread.claudeOut && agent === 'claude' && !thread.lastIsMine) {
-    h.innerHTML = 'Claude đang hết usage. <button type="button" class="btn ghost">Chuyển sang Codex</button>'
+    h.innerHTML = 'Claude vừa lỗi hoặc hết usage. <button type="button" class="btn ghost">Chuyển sang Codex</button>'
     h.querySelector('button').onclick = () => { setAgent('codex'); $('text').focus() }
     h.hidden = false
   } else if (age < NO_REPLY_MIN) {
