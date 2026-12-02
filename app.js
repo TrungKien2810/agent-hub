@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js'
+import { loadAuth, saveAuth, exchange } from './github-auth.js'
 
 // Routes live in the hash: the OAuth redirect_uri must stay exactly `/agent-hub/`.
 //   #/            chat list          #/c/<n>        one chat
@@ -19,38 +20,12 @@ let pollTimer = null
 let inApp = 0 // in-app navigations, so ‹ can use history.back()
 
 // ---------- storage ----------
-function idb(mode, fn) {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('agent-hub', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore('kv')
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const req = fn(open.result.transaction('kv', mode).objectStore('kv'))
-      req.onsuccess = () => resolve(req.result)
-      req.onerror = () => reject(req.error)
-    }
-  })
-}
-const loadAuth = () => idb('readonly', (s) => s.get('auth'))
-const saveAuth = (a) => idb('readwrite', (s) => s.put(a, 'auth'))
 const local = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
 }
 
 // ---------- GitHub ----------
-async function exchange(payload) {
-  const r = await fetch(`${CONFIG.workerUrl}/token`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-  })
-  const j = await r.json()
-  if (!j.access_token) throw new Error(j.error_description || j.error || `token ${r.status}`)
-  const a = { access_token: j.access_token, refresh_token: j.refresh_token,
-              expires_at: j.expires_in ? Date.now() + (j.expires_in - 300) * 1000 : 0 }
-  await saveAuth(a)
-  return a
-}
-
 async function token() {
   if (auth.expires_at && Date.now() > auth.expires_at) {
     const login = auth.login

@@ -1,0 +1,26 @@
+﻿<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hỏi Codex · Agent Hub</title>
+<style>
+  :root { color-scheme: light dark; font: 16px system-ui; }
+  body { margin: 2rem auto; max-width: 36rem; padding: 0 1rem; }
+  h1 { font-size: 1.5rem; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
+  button { font: inherit; min-height: 44px; padding-inline: 1rem; }
+</style>
+<main>
+  <h1>Hỏi Codex qua Agent Hub</h1>
+  <p id="status" role="status">Đang chờ câu hỏi từ trang ôn tập…</p>
+  <section id="request" hidden>
+    <p id="model"></p>
+    <pre id="question"></pre>
+    <details><summary>Ngữ cảnh sẽ gửi</summary><pre id="context"></pre></details>
+    <p>Câu hỏi và ngữ cảnh được lưu trên một issue riêng tư của Sect-Master để GitHub Actions chạy Codex.</p>
+    <p><a href="./" target="_blank" rel="noopener">Đăng nhập Agent Hub</a></p>
+    <button id="send" type="button">Gửi cho Codex</button>
+  </section>
+</main>
+<script type="module" src="./study.js"></script>
+</html>
