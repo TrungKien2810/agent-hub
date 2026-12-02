@@ -149,3 +149,20 @@ the GitHub App installed on it, then one line in `config.js` → `games`.
   a failed refresh drops back to the login screen.
 - First open of a big `review.html` fetches every file once (~700 API calls for Sect-Master; limit
   5,000/h); later opens of the same commit come from the cache.
+
+## Hẹn giờ gửi (2026-12-02)
+
+Gửi một tin nhắn vào giờ đặt trước (vd. khi Claude/Codex reset quota), không cần laptop. Chạy ở
+Sect-Master: `.github/workflows/scheduled-send.yml` (cron 10 phút, chỉ bật khi có chat mang nhãn
+`scheduled`, gửi xong tự tắt; `scheduled-arm.yml` bật lại) + `.agent/scheduled-send.sh`. Tin được đăng
+dưới tên bạn qua `SECRETS_PAT` nên kích hoạt agent như bình thường. GitHub cron có thể trễ 5–20 phút.
+
+Cách hẹn (tạm thời chưa có nút trong app): trên chat, đăng comment rồi gắn nhãn `scheduled`:
+
+    <!-- agent-hub:schedule {"at":"2026-12-03T01:20:00+07:00","agent":"claude"} -->
+    ⏰ Hẹn gửi cho Claude lúc 01:20
+    nội dung tin nhắn (không cần @claude)
+
+`agent` = `claude` | `codex`; thêm `"test":true` để thử (đăng không mention, không chạy agent).
+`worker/schedule.js` là bản dự phòng cùng định dạng trên Cloudflare cron — đang tắt (chưa có secret
+`GH_TOKEN`); đừng bật song song với workflow kẻo gửi hai lần.
