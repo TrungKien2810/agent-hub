@@ -3,7 +3,7 @@
 const REPO = 'trungkien2810/Sect-Master'
 const REQUEST = '<!-- pmg-codex-study:v1 -->\n'
 const RESULT = '<!-- pmg-codex-result:v1 -->\n'
-const MODELS = new Set(['gpt-6.2-sol', 'gpt-6.2-astra'])
+const MODELS = new Set(['gpt-6-luna', 'gpt-5.6-luna', 'gpt-6.2-sol', 'gpt-6.2-astra'])
 const api = 'https://api.github.com'
 
 export async function studyAuth() {
