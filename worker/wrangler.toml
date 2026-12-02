@@ -4,3 +4,9 @@ compatibility_date = "2026-11-01"
 
 [vars]
 ALLOWED_ORIGIN = "https://trungkien2810.github.io"
+REPOS = "TrungKien2810/Sect-Master"
+TZ = "Asia/Ho_Chi_Minh"
+
+# Hẹn giờ gửi (schedule.js): every 5 minutes.
+[triggers]
+crons = ["*/5 * * * *"]

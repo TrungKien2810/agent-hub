@@ -1,6 +1,14 @@
-// Cloudflare Worker: swaps a GitHub App OAuth code (or refresh token) for a user token.
-// Secrets (wrangler secret put): CLIENT_ID, CLIENT_SECRET. Var: ALLOWED_ORIGIN (https://<you>.github.io).
+// Cloudflare Worker: swaps a GitHub App OAuth code (or refresh token) for a user token, and (cron)
+// sends scheduled chat messages - see schedule.js.
+// Secrets (wrangler secret put): CLIENT_ID, CLIENT_SECRET, GH_TOKEN (user token: Issues RW on REPOS).
+// Vars: ALLOWED_ORIGIN (https://<you>.github.io), REPOS (owner/repo,...).
+import { runSchedules } from './schedule.js'
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runSchedules(env).then((log) => log.length && console.log(log.join('\n'))))
+  },
+
   async fetch(req, env) {
     const cors = {
       'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN,
