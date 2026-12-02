@@ -94,8 +94,18 @@ function ago(iso) {
   return 'vừa xong'
 }
 const minutesSince = (iso) => (Date.now() - new Date(iso)) / 60000
-const withMention = (s) => (/@claude\b/.test(s) ? s : `@claude ${s}`)
-const stripMention = (s) => s.replace(/^@claude\s*/, '')
+// Who answers: Claude (agent.yml, "@claude") or Codex directly (Sect-Master codex-chat.yml, "@codex"),
+// for when Claude is out of usage. One global choice: when Claude is out, it is out for every chat.
+// A message must name only one of them, or both workflows run.
+let agent = local.get('agent', 'claude') === 'codex' ? 'codex' : 'claude'
+const withMention = (s) => {
+  const other = agent === 'codex' ? /@claude\b\s*/g : /@codex\b\s*/g
+  s = s.replace(other, '').trim()
+  return new RegExp(`@${agent}\b`).test(s) ? s : `@${agent} ${s}`
+}
+const stripMention = (s) => s.replace(/^@(claude|codex)\s*/, '')
+// Claude's run failed on usage: claude-code-action / agent.yml / night-chain wording.
+const CLAUDE_OUT = /usage limit|hit your limit|out of extra usage|Claude hết usage/i
 
 function banner(msg) {
   $('banner-text').textContent = msg
@@ -181,8 +191,24 @@ async function renderList(seq) {
   $('chats-state').hidden = !!items.length
 }
 
+// ---------- agent switch ----------
+function setAgent(a) {
+  agent = a === 'codex' ? 'codex' : 'claude'
+  local.set('agent', agent)
+  for (const r of document.querySelectorAll('input[name="agent"], input[name="new-agent"]')) r.checked = r.value === agent
+  const note = agent === 'codex' ? 'Không qua Claude · không chạy đêm' : ''
+  $('agent-note').textContent = note
+  $('new-agent-note').textContent = note
+  // Night loop chains with "@claude" comments: it is Claude-only.
+  $('new-night-opt').hidden = agent === 'codex'
+  if (agent === 'codex') { $('new-night').checked = false; $('night-toggle').checked = false }
+  if (thread) { renderNight(); updateHint() }
+  syncSendBtn(); syncNewBtn()
+}
+for (const r of document.querySelectorAll('input[name="agent"], input[name="new-agent"]')) r.onchange = () => setAgent(r.value)
+
 // ---------- thread ----------
-let thread = null // { n, sig, myLatest, lastIsMine, closed, night }
+let thread = null // { n, sig, myLatest, lastIsMine, closed, night, claudeOut }
 
 function bubble(author, html, when, edited) {
   const d = document.createElement('div')
@@ -235,8 +261,10 @@ async function renderThread(seq, n, { force = false } = {}) {
 
   const last = all[all.length - 1]
   const myLatest = all.filter((c) => c.user.login === auth.login).pop()?.created_at ?? null
+  const lastAgent = [...comments].reverse().find((c) => c.user.login !== auth.login)
   thread = { n, sig, myLatest, lastIsMine: last.user.login === auth.login, closed: issue.state === 'closed',
-             night: (issue.labels ?? []).some((l) => l.name === NIGHT) }
+             night: (issue.labels ?? []).some((l) => l.name === NIGHT),
+             claudeOut: !!lastAgent && CLAUDE_OUT.test(lastAgent.body_html || '') }
   updateHint()
   renderNight()
   renderLinks(findLinks(all.map((c) => c.body_html || '')))
@@ -260,12 +288,16 @@ function updateHint() {
   const h = $('thread-hint')
   const age = thread?.myLatest ? minutesSince(thread.myLatest) : Infinity
   if (!thread || thread.closed) h.hidden = true
-  else if (age < NO_REPLY_MIN) {
+  else if (thread.claudeOut && agent === 'claude' && !thread.lastIsMine) {
+    h.innerHTML = 'Claude đang hết usage. <button type="button" class="btn ghost">Chuyển sang Codex</button>'
+    h.querySelector('button').onclick = () => { setAgent('codex'); $('text').focus() }
+    h.hidden = false
+  } else if (age < NO_REPLY_MIN) {
     h.textContent = 'Agent có thể vẫn đang chạy tin trước của bạn. Gửi thêm nhiều tin lúc này thì tin đang xếp hàng có thể bị bỏ qua — nên gộp ý vào một tin.'
     h.hidden = false
   } else if (thread.lastIsMine) {
     h.innerHTML = 'Chưa thấy agent trả lời. <a target="_blank" rel="noopener">Xem lần chạy trên GitHub Actions</a> để biết vì sao.'
-    h.querySelector('a').href = `https://github.com/${game.repo}/actions/workflows/agent.yml`
+    h.querySelector('a').href = `https://github.com/${game.repo}/actions/workflows/${agent === 'codex' ? 'codex-chat' : 'agent'}.yml`
     h.hidden = false
   } else h.hidden = true
 }
@@ -273,7 +305,8 @@ function updateHint() {
 // Night loop: off -> a checkbox that makes the next send start the night; on -> a line + Dừng.
 function renderNight() {
   const on = !!thread?.night
-  $('night-bar').hidden = !thread || thread.closed
+  $('night-bar').hidden = !thread || thread.closed || (!on && agent === 'codex')
+  $('agent-bar').hidden = !thread || thread.closed
   $('night-on').hidden = !on
   $('night-opt').hidden = on
   if (on) $('night-toggle').checked = false
@@ -298,9 +331,12 @@ const draftKey = (k) => `draft:${game.repo}:${k}`
 let sending = false // a send/create is in flight: keep its button off so one tap = one agent run
 const syncSendBtn = () => {
   $('send-btn').disabled = sending || !$('text').value.trim()
-  $('send-btn').textContent = $('night-toggle').checked && !thread?.night ? 'Gửi · chạy đêm' : 'Gửi'
+  $('send-btn').textContent = agent === 'codex' ? 'Gửi · Codex' : $('night-toggle').checked && !thread?.night ? 'Gửi · chạy đêm' : 'Gửi'
 }
-const syncNewBtn = () => { $('new-btn').disabled = sending || !$('new-text').value.trim() }
+const syncNewBtn = () => {
+  $('new-btn').disabled = sending || !$('new-text').value.trim()
+  $('new-btn').textContent = agent === 'codex' ? 'Gửi cho Codex' : 'Gửi cho agent'
+}
 $('text').oninput = (e) => { autogrow(e.target); localStorage.setItem(draftKey(thread?.n), e.target.value); syncSendBtn() }
 $('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('send').requestSubmit() }
 
@@ -319,7 +355,7 @@ $('send').onsubmit = async (e) => {
   $('text').value = ''; autogrow($('text'))
   try {
     // The label must be on the issue before the comment: the workflow reads it from the event.
-    if ($('night-toggle').checked && !thread.night) {
+    if ($('night-toggle').checked && !thread.night && agent === 'claude') {
       await ensureLabel(NIGHT, '3b2a7a')
       await gh(`/repos/${game.repo}/issues/${n}/labels`, { method: 'POST', body: JSON.stringify({ labels: [NIGHT] }) })
       $('night-toggle').checked = false
@@ -344,7 +380,7 @@ $('new-form').onsubmit = async (e) => {
   if (!text || sending) return
   sending = true; syncNewBtn()
   try {
-    const night = $('new-night').checked
+    const night = $('new-night').checked && agent === 'claude'
     await ensureLabel(LABEL, '2457c5')
     if (night) await ensureLabel(NIGHT, '3b2a7a')
     const title = stripMention(text.split('\n')[0]).slice(0, 80) || 'Chat với agent'
@@ -452,6 +488,7 @@ window.addEventListener('hashchange', () => { inApp++; banner(''); route() })
 document.addEventListener('visibilitychange', () => { if (!document.hidden && auth) route() })
 $('back').onclick = () => (inApp > 0 ? history.back() : location.replace('#/'))
 
+setAgent(agent)
 $('game').replaceChildren(...CONFIG.games.map((g, i) => new Option(g.repo.split('/')[1], i)))
 $('game').value = String(CONFIG.games.indexOf(game))
 $('game').onchange = () => {

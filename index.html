@@ -399,6 +399,17 @@
   .night-opt input { width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
   .night-on { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--hit); color: var(--muted); }
   .night-on .btn { min-height: 36px; padding-block: 0; flex-shrink: 0; }
+  /* Who answers the next message: Claude (agent.yml) or Codex direct (codex-chat.yml). */
+  .agent-bar { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3); border-top: 1px solid var(--line); background: var(--panel); font-size: var(--text-sm); color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r-md); overflow: hidden; }
+  .seg label { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); cursor: pointer; color: var(--text); }
+  .seg label + label { border-left: 1px solid var(--line-strong); }
+  .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .seg label:has(input:checked) { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .agent-note { flex: 1; min-width: 0; line-height: 1.3; }
+  .agent-bar.new-agent { padding: 0; border: 0; background: none; }
+  .hint .btn { margin-left: var(--s2); min-height: 32px; padding-block: 0; }
   form.compose {
     display: flex;
     gap: var(--s2);
@@ -601,6 +612,14 @@
         <button type="button" class="btn ghost" id="night-stop">Dừng</button>
       </div>
     </div>
+    <div class="agent-bar" id="agent-bar" hidden>
+      <span id="agent-label">Gửi cho</span>
+      <span class="seg" role="radiogroup" aria-labelledby="agent-label">
+        <label><input type="radio" name="agent" value="claude"> Claude</label>
+        <label><input type="radio" name="agent" value="codex"> Codex</label>
+      </span>
+      <span class="agent-note" id="agent-note"></span>
+    </div>
     <form class="compose" id="send">
       <label class="sr" for="text">Tin nhắn cho agent</label>
       <textarea id="text" rows="1" placeholder="Nhắn cho agent…" enterkeyhint="enter"></textarea>
@@ -613,7 +632,15 @@
       <label for="new-text">Yêu cầu cho agent</label>
       <span class="muted">Dòng đầu là tiêu đề. Ghi rõ việc cần làm, kích thước và file tham chiếu nếu có.</span>
       <textarea id="new-text" placeholder="Ví dụ: Làm bộ sprite idle 8 frame 64x64 cho nhân vật nữ…" required></textarea>
-      <label class="night-opt"><input type="checkbox" id="new-night"> <span>Chạy đêm: làm hết danh sách, tự làm tiếp tới khi Claude hoặc Codex hết usage (mỗi lượt tốn tới ~50 phút Actions)</span></label>
+      <div class="agent-bar new-agent">
+        <span id="new-agent-label">Gửi cho</span>
+        <span class="seg" role="radiogroup" aria-labelledby="new-agent-label">
+          <label><input type="radio" name="new-agent" value="claude"> Claude</label>
+          <label><input type="radio" name="new-agent" value="codex"> Codex</label>
+        </span>
+        <span class="agent-note" id="new-agent-note"></span>
+      </div>
+      <label class="night-opt" id="new-night-opt"><input type="checkbox" id="new-night"> <span>Chạy đêm: làm hết danh sách, tự làm tiếp tới khi Claude hoặc Codex hết usage (mỗi lượt tốn tới ~50 phút Actions)</span></label>
       <button class="btn" id="new-btn" disabled>Gửi cho agent</button>
     </form>
   </section>

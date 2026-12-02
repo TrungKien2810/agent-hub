@@ -8,6 +8,8 @@ const issues = [
   { number: 14, title: 'Sprite idle cho nhân vật nữ — 8 frame, 64x64, cùng palette với body-female', state: 'OPEN', createdAt: t(30), author: { login: me }, bodyText: '@claude ' + long,
     comments: { nodes: [{ author: { login: bot }, createdAt: t(25), updatedAt: t(5), bodyText: 'Xong 8 frame, QC 8/8 pass. Nhánh claude/issue-14-idle.' }] } },
   { number: 13, title: 'Sửa lỗi chính tả trong HANDOFF', state: 'OPEN', labels: { nodes: [{ name: 'night-loop' }] }, createdAt: t(20), author: { login: me }, bodyText: '@claude sửa chính tả', comments: { nodes: [] } },
+  { number: 15, title: 'Icon khiên', state: 'OPEN', createdAt: t(90), author: { login: me }, bodyText: '@claude icon khiên 32px',
+    comments: { nodes: [{ author: { login: 'github-actions[bot]' }, createdAt: t(80), updatedAt: t(80), bodyText: '⚠️ Agent run failed before finishing. Claude out of usage? Switch to Codex in Agent Hub.' }] } },
   { number: 12, title: 'Icon kiếm', state: 'OPEN', createdAt: t(300), author: { login: me }, bodyText: '@claude icon kiếm 32px', comments: { nodes: [] } },
   { number: 9, title: 'Thử pipeline', state: 'CLOSED', createdAt: t(3000), author: { login: me }, bodyText: '@claude hello',
     comments: { nodes: [{ author: { login: bot }, createdAt: t(2900), updatedAt: t(2890), bodyText: 'Chào, pipeline chạy ổn.' }] } },
@@ -20,6 +22,7 @@ const refs = [
 ]
 const html = (s) => `<p>${s}</p>`
 const thread = {
+  15: [{ id: 5, user: { login: 'claude[bot]' }, created_at: t(80), updated_at: t(80), body_html: html('Claude AI usage limit reached, resets 3am.') }],
   14: [
     // claude-code-action: one comment created when the run starts, edited until it finishes
     { id: 2, user: { login: bot }, created_at: t(25), updated_at: t(5), body_html: html('Xong 8 frame, QC 8/8 pass.') +

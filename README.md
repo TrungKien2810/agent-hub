@@ -99,6 +99,24 @@ stopped. Rules: Sect-Master `.agent/night-loop.md`, chain logic `.agent/night-ch
 7. [ ] Optional: delete the worktree `D:/Edu/GameDev/sm-night` after the merge:
    `git -C D:/Edu/GameDev/Sect-Master worktree remove ../sm-night`.
 
+## Chat thẳng với Codex (2026-12-02)
+
+For when Claude is out of usage. The switch **Gửi cho Claude | Codex** (above the message box and on
+New chat) is one global choice, kept in localStorage. In Codex mode a message is sent as `@codex ...`
+(any `@claude` in it is removed, so agent.yml does not also run) and Sect-Master's
+`.github/workflows/codex-chat.yml` answers it: `codex exec` on `agent-review` with the whole chat as
+the prompt (`.agent/codex-chat.md` + `.agent/codex-chat.sh`), commits only the files Codex touched,
+merges them into `agent-review`, edits its "Codex đang chạy…" comment into the reply, and saves the
+refreshed Codex login. Night loop stays Claude-only (its chain posts `@claude`), so the toggle is
+hidden in Codex mode. When the last agent message in a chat says Claude hit its usage limit, the
+chat shows "Claude đang hết usage · Chuyển sang Codex".
+
+Not yet verified on a real runner: the first `@codex` run (also the first time `codex exec` runs with
+`-s workspace-write` on ubuntu-latest). Test: a new chat in Codex mode with a tiny doc ask; expect a
+"Codex:" reply, a commit on `agent-review`, and "codex login refreshed/unchanged" in the log.
+If the sandbox fails there, the fallback is `--dangerously-bypass-approvals-and-sandbox` in
+`codex-chat.sh run` (the Codex step has no tokens in env or in `.git/config`).
+
 ## Setup (once)
 
 1. **Pages**: repo Settings → Pages → Deploy from branch `main`, folder `/`.
