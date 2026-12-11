@@ -189,6 +189,7 @@ Trên điện thoại: switch **DSH** trong chat hoặc New chat → tin nhắn 
   (`run.sh` + `CODEX_AUTH_JSON`) cho job asset; review page vẫn bắt buộc với job asset.
 - Khác Claude: một lượt mỗi tin (không giữ session), không chạy đêm, timeout 45 phút, không có Unity
   trên runner. Đang dùng chung concurrency group nên tin DSH xếp sau lượt Claude/Codex đang chạy.
-- Chưa xác minh trên runner: key subscription gọi từ IP của GitHub và việc Codex lane chạy lồng trong
-  phiên DSH. DSH chạy `danger-full-access` (step không có token repo, runner dùng một lần) để lane ghi
-  được `~/.codex`; lần chạy thật đầu tiên xem log của workflow `dsh-chat`.
+- **Đã chạy thật trên runner (11.12):** issue #56 (chat mới) và một comment trên issue đó đều được DSH
+  trả lời (`DSH OK`, `DSH OK 2`), mỗi lượt ~4 phút; key OpenCode Go dùng từ IP GitHub được. Chưa thử
+  lượt có sửa file và job asset chạy lane thật. BuildBuild cache bị runner từ chối ghi (repo để
+  workflow permissions = read) nên mỗi lượt clone lại reference, không ảnh hưởng kết quả.

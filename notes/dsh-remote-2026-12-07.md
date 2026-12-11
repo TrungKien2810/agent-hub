@@ -71,3 +71,14 @@ Muốn "DSH trên remote" thì phải có một nơi chạy process DSH; dưới
   `@dsh` nhỏ. Chưa chạy thật trên runner (IP GitHub của key subscription, Codex lane lồng trong DSH;
   DSH chạy `danger-full-access` vì lane cần `~/.codex`, step không có token repo).
 
+## Kết quả chạy thật 11.12
+
+- Secret đã đặt; 4 file đã push lên `master` (commit `9b0bbabb`, `33101480`), UI agent-hub đã push + Pages
+  phục vụ switch DSH.
+- Smoke test issue #56: chat mới (`issues.opened`) → `DSH OK`; comment (`issue_comment`) → `DSH OK 2`.
+  Mỗi lượt ~4 phút, job xanh, key OpenCode Go gọi từ runner được. Chưa thử lượt sửa file / lane asset.
+- Phải hợp nhất `master` vào `agent-review` một lần (xung đột `Docs/project-state/HANDOFF.md`; giữ bản
+  snapshot trên master) trước khi workflow sync chạy được.
+- Cache BuildBuild bị từ chối ghi (`token has no writable scopes`) dù job có `actions: write`; repo để
+  workflow permissions = read, nên mỗi lượt clone lại (vẫn trong ~4 phút).
+
