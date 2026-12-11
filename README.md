@@ -166,3 +166,29 @@ Cách hẹn (tạm thời chưa có nút trong app): trên chat, đăng comment 
 `agent` = `claude` | `codex`; thêm `"test":true` để thử (đăng không mention, không chạy agent).
 `worker/schedule.js` là bản dự phòng cùng định dạng trên Cloudflare cron — đang tắt (chưa có secret
 `GH_TOKEN`); đừng bật song song với workflow kẻo gửi hai lần.
+
+## DSH trên remote (2026-12-07)
+
+Đã khảo sát: bê DSH hiện tại lên remote, không cần PC/laptop host 24/24, free tier. **Chưa chốt hướng, chưa đổi gì.**
+Đọc `notes/dsh-remote-2026-12-07.md`: hai hướng còn lại là (A) giữ Actions, chạy `dsh headless` trên runner, hoặc
+(B) VM free 24/7 + `dsh --profile web` sau Tailscale/proxy; kèm giới hạn, 4 chỗ vướng khi bê profile `dsh-tui`, việc kế tiếp.
+
+### Đã nối workflow — chọn hướng A (2026-12-11)
+
+Đã xác nhận `dsh --profile headless` chạy được với key OpenCode Go ngay trên máy này (trả lời `ok`, exit 0).
+Trên điện thoại: switch **DSH** trong chat hoặc New chat → tin nhắn thành `@dsh …` → Sect-Master
+`.github/workflows/dsh-chat.yml` trả lời, giống cách Claude/Codex đang chạy.
+
+- **Secret cần có** trong Sect-Master: `OPENCODE_GO_API_KEY` (đúng key subscription của profile `dsh-tui`):
+  `gh secret set OPENCODE_GO_API_KEY -R TrungKien2810/Sect-Master`.
+- Workflow đọc cả chat (`.agent/dsh-chat.md` + `.agent/orchestrator-prompt.md`), chạy
+  `dsh --profile headless --patch .agent/dsh-ci.patch.yml` (route `opencode-go` / `deepseek-v4.1-flash`),
+  commit các file DSH sửa, merge vào `agent-review`, rồi sửa comment "DSH đang chạy…" thành câu trả lời.
+- Làm giống các phiên gần đây trong Sect-Master: cùng nhánh `agent-review`, đọc `CLAUDE.md` +
+  `.claude/rules/*`, có reference `.refs/BuildBuild`, Python pixel pipeline và Codex lane
+  (`run.sh` + `CODEX_AUTH_JSON`) cho job asset; review page vẫn bắt buộc với job asset.
+- Khác Claude: một lượt mỗi tin (không giữ session), không chạy đêm, timeout 45 phút, không có Unity
+  trên runner. Đang dùng chung concurrency group nên tin DSH xếp sau lượt Claude/Codex đang chạy.
+- Chưa xác minh trên runner: key subscription gọi từ IP của GitHub và việc Codex lane chạy lồng trong
+  phiên DSH. DSH chạy `danger-full-access` (step không có token repo, runner dùng một lần) để lane ghi
+  được `~/.codex`; lần chạy thật đầu tiên xem log của workflow `dsh-chat`.

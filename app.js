@@ -69,16 +69,23 @@ function ago(iso) {
   return 'vừa xong'
 }
 const minutesSince = (iso) => (Date.now() - new Date(iso)) / 60000
-// Who answers: Claude (agent.yml, "@claude") or Codex directly (Sect-Master codex-chat.yml, "@codex"),
-// for when Claude is out of usage. One global choice: when Claude is out, it is out for every chat.
-// A message must name only one of them, or both workflows run.
-let agent = local.get('agent', 'claude') === 'codex' ? 'codex' : 'claude'
-const withMention = (s) => {
-  const other = agent === 'codex' ? /@claude\b\s*/g : /@codex\b\s*/g
-  s = s.replace(other, '').trim()
-  return new RegExp(`@${agent}\b`).test(s) ? s : `@${agent} ${s}`
+// Who answers: Claude (agent.yml, "@claude"), DSH headless (Sect-Master dsh-chat.yml, "@dsh") or
+// Codex directly (codex-chat.yml, "@codex"), for when the others are out of usage. One global
+// choice: when Claude is out, it is out for every chat. A message must name only one of them, or
+// several workflows answer it.
+const AGENTS = {
+  claude: { label: 'Claude', workflow: 'agent', night: true },
+  dsh: { label: 'DSH', workflow: 'dsh-chat', night: false },
+  codex: { label: 'Codex', workflow: 'codex-chat', night: false },
 }
-const stripMention = (s) => s.replace(/^@(claude|codex)\s*/, '')
+const AGENT_IDS = Object.keys(AGENTS)
+let agent = AGENTS[local.get('agent', 'claude')] ? local.get('agent', 'claude') : 'claude'
+const withMention = (s) => {
+  for (const id of AGENT_IDS) if (id !== agent) s = s.replace(new RegExp(`@${id}\\b\\s*`, 'g'), '')
+  s = s.trim()
+  return new RegExp(`@${agent}\\b`).test(s) ? s : `@${agent} ${s}`
+}
+const stripMention = (s) => s.replace(/^@(claude|dsh|codex)\s*/, '')
 // Claude's last run failed or hit its usage limit. No real usage-limit comment seen yet, so match the
 // generic failures too: claude-code-action's "Claude encountered an error", agent.yml's "Agent run
 // failed", night-chain's "Claude hết usage".
@@ -170,15 +177,16 @@ async function renderList(seq) {
 
 // ---------- agent switch ----------
 function setAgent(a) {
-  agent = a === 'codex' ? 'codex' : 'claude'
+  if (!AGENTS[a]) a = 'claude'
+  agent = a
   local.set('agent', agent)
   for (const r of document.querySelectorAll('input[name="agent"], input[name="new-agent"]')) r.checked = r.value === agent
-  const note = agent === 'codex' ? 'Không qua Claude · không chạy đêm' : ''
+  // Night loop chains with "@claude" comments: it is Claude-only.
+  const note = AGENTS[agent].night ? '' : agent === 'dsh' ? 'DSH headless · không chạy đêm' : 'Không qua Claude · không chạy đêm'
   $('agent-note').textContent = note
   $('new-agent-note').textContent = note
-  // Night loop chains with "@claude" comments: it is Claude-only.
-  $('new-night-opt').hidden = agent === 'codex'
-  if (agent === 'codex') { $('new-night').checked = false; $('night-toggle').checked = false }
+  $('new-night-opt').hidden = !AGENTS[agent].night
+  if (!AGENTS[agent].night) { $('new-night').checked = false; $('night-toggle').checked = false }
   if (thread) { renderNight(); updateHint() }
   syncSendBtn(); syncNewBtn()
 }
@@ -266,15 +274,15 @@ function updateHint() {
   const age = thread?.myLatest ? minutesSince(thread.myLatest) : Infinity
   if (!thread || thread.closed) h.hidden = true
   else if (thread.claudeOut && agent === 'claude' && !thread.lastIsMine) {
-    h.innerHTML = 'Claude vừa lỗi hoặc hết usage. <button type="button" class="btn ghost">Chuyển sang Codex</button>'
-    h.querySelector('button').onclick = () => { setAgent('codex'); $('text').focus() }
+    h.innerHTML = 'Claude vừa lỗi hoặc hết usage. <button type="button" class="btn ghost" data-agent="dsh">Chuyển sang DSH</button> <button type="button" class="btn ghost" data-agent="codex">Codex</button>'
+    for (const b of h.querySelectorAll('button')) b.onclick = () => { setAgent(b.dataset.agent); $('text').focus() }
     h.hidden = false
   } else if (age < NO_REPLY_MIN) {
     h.textContent = 'Agent có thể vẫn đang chạy tin trước của bạn. Gửi thêm nhiều tin lúc này thì tin đang xếp hàng có thể bị bỏ qua — nên gộp ý vào một tin.'
     h.hidden = false
   } else if (thread.lastIsMine) {
     h.innerHTML = 'Chưa thấy agent trả lời. <a target="_blank" rel="noopener">Xem lần chạy trên GitHub Actions</a> để biết vì sao.'
-    h.querySelector('a').href = `https://github.com/${game.repo}/actions/workflows/${agent === 'codex' ? 'codex-chat' : 'agent'}.yml`
+    h.querySelector('a').href = `https://github.com/${game.repo}/actions/workflows/${AGENTS[agent].workflow}.yml`
     h.hidden = false
   } else h.hidden = true
 }
@@ -282,7 +290,7 @@ function updateHint() {
 // Night loop: off -> a checkbox that makes the next send start the night; on -> a line + Dừng.
 function renderNight() {
   const on = !!thread?.night
-  $('night-bar').hidden = !thread || thread.closed || (!on && agent === 'codex')
+  $('night-bar').hidden = !thread || thread.closed || (!on && !AGENTS[agent].night)
   $('agent-bar').hidden = !thread || thread.closed
   $('night-on').hidden = !on
   $('night-opt').hidden = on
@@ -308,11 +316,11 @@ const draftKey = (k) => `draft:${game.repo}:${k}`
 let sending = false // a send/create is in flight: keep its button off so one tap = one agent run
 const syncSendBtn = () => {
   $('send-btn').disabled = sending || !$('text').value.trim()
-  $('send-btn').textContent = agent === 'codex' ? 'Gửi · Codex' : $('night-toggle').checked && !thread?.night ? 'Gửi · chạy đêm' : 'Gửi'
+  $('send-btn').textContent = !AGENTS[agent].night ? `Gửi · ${AGENTS[agent].label}` : $('night-toggle').checked && !thread?.night ? 'Gửi · chạy đêm' : 'Gửi'
 }
 const syncNewBtn = () => {
   $('new-btn').disabled = sending || !$('new-text').value.trim()
-  $('new-btn').textContent = agent === 'codex' ? 'Gửi cho Codex' : 'Gửi cho agent'
+  $('new-btn').textContent = !AGENTS[agent].night ? `Gửi cho ${AGENTS[agent].label}` : 'Gửi cho agent'
 }
 $('text').oninput = (e) => { autogrow(e.target); localStorage.setItem(draftKey(thread?.n), e.target.value); syncSendBtn() }
 $('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('send').requestSubmit() }
