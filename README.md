@@ -75,6 +75,29 @@ stopped. Rules: Sect-Master `.agent/night-loop.md`, chain logic `.agent/night-ch
   yêu cầu" and does not chain. A hop already queued checks the label again when it starts
   (`.agent/night-gate.sh`), skips Claude and posts "bỏ qua lượt K". Closing the chat also stops it.
 
+### Sự cố 12.12 — đêm dừng sau 2/12 lượt (đã sửa)
+
+Hop ~01:00 (issue #58, Codex lượt 2/12, run `48842914831`) **không crash**: exit 0, commit + merge đủ,
+nhưng ghi `.night-status = done` chỉ vì hàng đợi hết dòng `- [ ]` — trong khi còn **4 mục `[!]`**
+(`trannhac`, `loidonvet`, `khoiloi` v2, `cuucung` v2) và chỉ tiêu 10 skill chưa đạt. Chain đọc `done`
+→ bỏ nhãn, đóng đêm lúc 01:06 sau 2/12 lượt. Nguyên nhân: `done` định nghĩa bằng "hết `[ ]`", body
+issue lại ghi *"chạy tới khi hết hàng đợi"*, và ngoại lệ refill chỉ bật khi body có chuỗi
+`VÒNG LẶP NGHIÊN CỨU`.
+
+Đã sửa (`Sect-Master 05b8edd4`, 12.12):
+
+- `.agent/night-loop.md`: `[!]` là **việc còn lại** — mở lại `[ ]` bằng hướng khác; sau 2 hướng vẫn
+  hỏng thì đưa vào `## Cần bạn quyết` + `blocked`. `done` chỉ khi hết cả `[ ]` **và** `[!]`. Mỗi lượt
+  ghi dòng máy đọc `<!-- night: target=T done=D failed=N open=M -->` ở đầu hàng đợi.
+- `.agent/night-chain.sh`: `status=done` mà `failed+open>0` và còn lượt → không dừng, chain lượt kế
+  (*"còn N mục chưa đạt - mở lại mọi `[!]`..."*); hết lượt thì dừng với lý do thật. Không có dòng
+  `<!-- night: ... -->` thì giữ hành vi cũ (an toàn).
+- Đêm sau: body issue nên ghi "chạy tới khi **đủ chỉ tiêu**", và mỗi skill là một mục `- [ ]` trong
+  hàng đợi (đừng chỉ liệt kê `fx:`).
+
+Còn lại từ đêm 12.12: hàng đợi #58 còn 3 mục `[ ]` (`trannhac` v3, `khoiloi` v4, `cuucung` v3);
+nhãn `night-loop` đã bị gỡ nên phải gắn lại mới chạy tiếp.
+
 ### Việc còn lại — chạy đêm (ghi 2026-12-01, bạn làm sau)
 1. [x] **Merge Sect-Master PR #6** (`night-loop` → `master`): merged 2026-12-01. Before this
    the toggle ran only 1 hop, because issue workflows always run from `master`.
