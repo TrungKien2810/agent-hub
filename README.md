@@ -89,9 +89,10 @@ issue lại ghi *"chạy tới khi hết hàng đợi"*, và ngoại lệ refill
 - `.agent/night-loop.md`: `[!]` là **việc còn lại** — mở lại `[ ]` bằng hướng khác; sau 2 hướng vẫn
   hỏng thì đưa vào `## Cần bạn quyết` + `blocked`. `done` chỉ khi hết cả `[ ]` **và** `[!]`. Mỗi lượt
   ghi dòng máy đọc `<!-- night: target=T done=D failed=N open=M -->` ở đầu hàng đợi.
-- `.agent/night-chain.sh`: `status=done` mà `failed+open>0` và còn lượt → không dừng, chain lượt kế
-  (*"còn N mục chưa đạt - mở lại mọi `[!]`..."*); hết lượt thì dừng với lý do thật. Không có dòng
-  `<!-- night: ... -->` thì giữ hành vi cũ (an toàn).
+- `.agent/night-chain.sh`: `status=done` mà còn việc thì không dừng, chain lượt kế (*"còn N mục chưa
+  xong..."*); hết lượt thì dừng với lý do thật. Dòng `- [ ]` trong file **luôn được đếm trực tiếp**
+  (không phụ thuộc agent nhớ marker); phần `[!]` chỉ đếm được khi có dòng `<!-- night: ... -->` —
+  thiếu thì giữ hành vi cũ.
 - Đêm sau: body issue nên ghi "chạy tới khi **đủ chỉ tiêu**", và mỗi skill là một mục `- [ ]` trong
   hàng đợi (đừng chỉ liệt kê `fx:`).
 
