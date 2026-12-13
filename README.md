@@ -260,11 +260,12 @@ The choice is per agent, kept in localStorage, and travels with the message as a
   `.agent/models.json` — the 12.12 "run chết 0s" class of failure.
 
 Verified on the runner (13.12): `@dsh` + `deepseek-v4-pro` → start comment "V4 Pro", log
-`dsh model=deepseek-v4-pro (requested=deepseek-v4-pro)`, reply footer `deepseek-v4-pro`, preflight
-0 FAIL / 1 WARN (agy). `@codex` + `gpt-6-luna` → `-m gpt-6-luna` in the log and a correct
-usage-limit reply with the model in the footer. Fixture Playwright at 320/375 px: the table loads from
-`models.json`, the choice persists per agent, New chat/comment carry the directive + one mention, a
-pasted directive is replaced by the picker, Claude never carries one, no horizontal overflow, console
-clean. Not yet verified: a *successful* Codex chat run (the account was at its limit) and a full asset
-lane run through DSH; and the models.json fetch with the *phone's* GitHub App token (same contents API
-as Review, but not tried from the app).
+`dsh model=deepseek-v4-pro (requested=deepseek-v4-pro)`, reply footer `deepseek-v4-pro`; `@codex` +
+`gpt-6-luna` → `-m gpt-6-luna`, `approval: never`, exit 0, reply footer `gpt-6-luna` (and, before the
+quota reset, a correct usage-limit reply with the model in the footer). Preflight on both:
+0 FAIL / 1 WARN (agy not installed), lane model `gpt-6.3-astra`. Fixture Playwright at 320/375 px: the
+table loads from `models.json`, the choice persists per agent, New chat/comment carry the directive +
+one mention, a pasted directive is replaced by the picker, Claude never carries one, no horizontal
+overflow, console clean. Not yet verified: a full asset lane run through DSH (the toolchain, codex
+login/model/approval and the art gates it needs all passed preflight), and the models.json fetch with
+the *phone's* GitHub App token (same contents API as Review, but not tried from the app).
