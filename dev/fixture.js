@@ -46,14 +46,14 @@ export async function gh(path, opts = {}) {
     const table = {
       agents: {
         dsh: { default: 'deepseek-v4.1-flash', models: [
-          { id: 'deepseek-v4.1-flash', label: 'V4.1 Flash', note: 'Nhanh · default' },
-          { id: 'deepseek-v4-pro', label: 'V4 Pro', note: 'Deeper reasoning' },
-          { id: 'kimi-k3.1-pro', label: 'Kimi K3.1 Pro', note: 'Long context' },
-          { id: 'gemini-4-argon', label: 'Gemini 4 Argon', note: 'Google route' },
+          { id: 'deepseek-v4.1-flash', label: 'V4.1 Flash', note: 'Nhanh · default', vision: true },
+          { id: 'deepseek-v4-pro', label: 'V4 Pro', note: 'Deeper reasoning · no images', vision: false },
+          { id: 'kimi-k3.1-pro', label: 'Kimi K3.1 Pro', note: 'Long context', vision: true },
+          { id: 'gemini-4-argon', label: 'Gemini 4 Argon', note: 'Google route', vision: true },
         ] },
         codex: { default: 'gpt-6.3-astra', models: [
-          { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', note: 'Strongest · default' },
-          { id: 'gpt-6-luna', label: 'GPT-6 Luna', note: 'Lighter' },
+          { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', note: 'Strongest · default', vision: true },
+          { id: 'gpt-6-luna', label: 'GPT-6 Luna', note: 'Lighter', vision: true },
         ] },
       },
     }

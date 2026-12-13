@@ -243,6 +243,12 @@ The choice is per agent, kept in localStorage, and travels with the message as a
   change the lane.
 - **Night loop:** the chain comment (posted as you) carries the same directive, so hop 2..N keep the
   model hop 1 used.
+- **Vision matters for asset jobs.** Models with `"vision": false` (V4 Pro, GLM-5.3) get a `· không ảnh`
+  suffix and a warning under the picker; the runner tells DSH it cannot open the 1× frames, so it must
+  hand the eye check to the laptop instead of claiming it. Verified 13.12: V4.1 Flash opened the smoke
+  frames, measured them and **rejected** an asset that the text-only V4 Pro had passed on numeric gates
+  alone (FX anchored at the torso instead of the head; 110 px ring vs the card's 44 px). The game repo
+  also enforces its chain spec before any asset (`ink chain check`); a brief without `CHAIN:` is refused.
 
 ### Chạy ổn hơn (cùng đợt)
 

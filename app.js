@@ -115,6 +115,16 @@ function chosenModel(a) {
   const saved = local.get(`model:${a}`, '')
   return t?.models?.some((m) => m.id === saved) ? saved : (t?.default ?? '')
 }
+function chosenVision(a) {
+  return modelTable(a)?.models?.find((m) => m.id === chosenModel(a))?.vision
+}
+function agentNote() {
+  const base = AGENTS[agent].night ? '' : agent === 'dsh' ? 'DSH headless · không chạy đêm' : 'Không qua Claude · không chạy đêm'
+  const warn = MODEL_AGENTS.includes(agent) && chosenVision(agent) === false
+    ? 'Model này không đọc ảnh — job asset sẽ không soi được ảnh 1×'
+    : ''
+  return [base, warn].filter(Boolean).join(' · ')
+}
 function renderModelPickers() {
   const t = modelTable(agent)
   const show = MODEL_AGENTS.includes(agent) && !!t?.models?.length
@@ -123,7 +133,7 @@ function renderModelPickers() {
     if (!show) { sel.replaceChildren(); continue }
     const chosen = chosenModel(agent)
     sel.replaceChildren(...t.models.map((m) => {
-      const o = new Option(m.label || m.id, m.id)
+      const o = new Option(m.vision === false ? `${m.label || m.id} · không ảnh` : (m.label || m.id), m.id)
       o.title = m.note || m.id
       return o
     }))
@@ -131,6 +141,9 @@ function renderModelPickers() {
     sel.setAttribute('aria-label', `Model cho ${AGENTS[agent].label}`)
     sel.title = t.models.find((m) => m.id === chosen)?.note || chosen
   }
+  const note = agentNote()
+  $('agent-note').textContent = note
+  $('new-agent-note').textContent = note
 }
 function decodeBase64(s) {
   const bin = atob(String(s).replace(/\s+/g, ''))
@@ -247,9 +260,6 @@ function setAgent(a) {
   local.set('agent', agent)
   for (const r of document.querySelectorAll('input[name="agent"], input[name="new-agent"]')) r.checked = r.value === agent
   // Night loop chains with "@claude" comments: it is Claude-only.
-  const note = AGENTS[agent].night ? '' : agent === 'dsh' ? 'DSH headless · không chạy đêm' : 'Không qua Claude · không chạy đêm'
-  $('agent-note').textContent = note
-  $('new-agent-note').textContent = note
   $('new-night-opt').hidden = !AGENTS[agent].night
   if (!AGENTS[agent].night) { $('new-night').checked = false; $('night-toggle').checked = false }
   renderModelPickers()
