@@ -250,14 +250,21 @@ The choice is per agent, kept in localStorage, and travels with the message as a
 - **Asset toolchain preflight** (`.agent/agent-preflight.sh`) runs before the agent: codex version/login,
   lane doctor, ink type list, pixel deps, fxgate/vfxpx files, `review.html`. A FAIL posts one warning
   comment and the hop still runs; the reply no longer dies at minute 40 because a tool was missing.
-- A failed DSH/Codex run now reports a **reason** (`timeout` / `limit` / `model` / `error`) plus the last
-  30 log lines in a collapsed block, so the phone can see why without opening Actions.
+- A failed DSH/Codex run now reports a **reason** (`timeout` / `limit` / `auth` / `model` / `error`)
+  plus the last 30 log lines in a collapsed block, so the phone can see why without opening Actions.
 - Pinned Codex CLI **0.177.4** (same as the laptop; the lane's model and reasoning effort are pinned
-  too), and `.gitattributes` + `workflow-check.mjs` now fail a commit that ships CRLF shell scripts or a
-  broken `.agent/models.json` — the 12.12 "run chết 0s" class of failure.
+  too). The runner's `~/.codex/config.toml` also sets **`approval_policy = "never"`**: `codex exec` is
+  non-interactive, and the default "ask" policy rejects every approval mid-task (seen in the 13.12
+  run log). Preflight warns if it is missing.
+- `.gitattributes` + `workflow-check.mjs` now fail a commit that ships CRLF shell scripts or a broken
+  `.agent/models.json` — the 12.12 "run chết 0s" class of failure.
 
-Verified so far: fixture Playwright at 320/375 px — the table loads from `models.json`, the choice
-persists per agent, New chat/comment carry the directive + one mention, a pasted directive is replaced
-by the picker, Claude never carries one, no horizontal overflow, console clean. Not verified: the real
-contents fetch with the phone's token (the API path is the one Review already uses), and a real
-`@dsh`/`@codex` run with each model.
+Verified on the runner (13.12): `@dsh` + `deepseek-v4-pro` → start comment "V4 Pro", log
+`dsh model=deepseek-v4-pro (requested=deepseek-v4-pro)`, reply footer `deepseek-v4-pro`, preflight
+0 FAIL / 1 WARN (agy). `@codex` + `gpt-6-luna` → `-m gpt-6-luna` in the log and a correct
+usage-limit reply with the model in the footer. Fixture Playwright at 320/375 px: the table loads from
+`models.json`, the choice persists per agent, New chat/comment carry the directive + one mention, a
+pasted directive is replaced by the picker, Claude never carries one, no horizontal overflow, console
+clean. Not yet verified: a *successful* Codex chat run (the account was at its limit) and a full asset
+lane run through DSH; and the models.json fetch with the *phone's* GitHub App token (same contents API
+as Review, but not tried from the app).
