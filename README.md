@@ -217,3 +217,47 @@ Trên điện thoại: switch **DSH** trong chat hoặc New chat → tin nhắn 
   trả lời (`DSH OK`, `DSH OK 2`), mỗi lượt ~4 phút; key OpenCode Go dùng từ IP GitHub được. Chưa thử
   lượt có sửa file và job asset chạy lane thật. BuildBuild cache bị runner từ chối ghi (repo để
   workflow permissions = read) nên mỗi lượt clone lại reference, không ảnh hưởng kết quả.
+
+## Chọn model cho DSH / Codex (2026-12-13)
+
+If the agent switch says DSH or Codex, a **model picker** appears under it (chat view and New chat).
+The choice is per agent, kept in localStorage, and travels with the message as an invisible directive:
+
+    <!-- agent-hub:model {"agent":"dsh","model":"deepseek-v4-pro"} -->
+    @dsh vẽ icon khiên 32px
+
+- **One source of truth:** `<game repo>/.agent/models.json` (fetched from the `agent-review` branch with
+  your token, cached 1 h; `config.js` has a two-model fallback for an old repo or no network). Adding a
+  model is one line in that file — the phone and the runner read the same table, so the UI cannot offer
+  an id the workflow rejects. Sect-Master's table includes DSH (OpenCode Go) and Codex (ChatGPT) ids.
+- **Runner side:** `.agent/model-pick.mjs` (shared by `dsh-chat.sh` and `codex-chat.sh`) validates the
+  directive against the table; DSH also against the OpenCode Go catalog that ships inside the installed
+  DSH build. Unknown/typo/malformed → the agent's default, and the start comment + reply footer say so.
+  The directive is stripped from the prompt before the model reads it.
+- **DSH:** `dsh --profile headless --patch .agent/dsh-ci.patch.yml --patch <per-run model overlay>`; the
+  workflow proves the overlay composes (`--dump-config`) before spending the 45-minute hop, else falls
+  back to the default and notes it.
+- **Codex:** `codex exec -m <id>`; `agent-review` replies carry the model in the footer. The **asset
+  lane** keeps its own pinned model (`.agent/models.json` → `lane.codex.default`, written to
+  `~/.codex/config.toml` by `.agent/run.sh`) so art QC stays comparable — the chat picker does not
+  change the lane.
+- **Night loop:** the chain comment (posted as you) carries the same directive, so hop 2..N keep the
+  model hop 1 used.
+
+### Chạy ổn hơn (cùng đợt)
+
+- DSH now runs on **Node 24** (`engines` requires >= 24.9; the old 22 setup only warned).
+- **Asset toolchain preflight** (`.agent/agent-preflight.sh`) runs before the agent: codex version/login,
+  lane doctor, ink type list, pixel deps, fxgate/vfxpx files, `review.html`. A FAIL posts one warning
+  comment and the hop still runs; the reply no longer dies at minute 40 because a tool was missing.
+- A failed DSH/Codex run now reports a **reason** (`timeout` / `limit` / `model` / `error`) plus the last
+  30 log lines in a collapsed block, so the phone can see why without opening Actions.
+- Pinned Codex CLI **0.177.4** (same as the laptop; the lane's model and reasoning effort are pinned
+  too), and `.gitattributes` + `workflow-check.mjs` now fail a commit that ships CRLF shell scripts or a
+  broken `.agent/models.json` — the 12.12 "run chết 0s" class of failure.
+
+Verified so far: fixture Playwright at 320/375 px — the table loads from `models.json`, the choice
+persists per agent, New chat/comment carry the directive + one mention, a pasted directive is replaced
+by the picker, Claude never carries one, no horizontal overflow, console clean. Not verified: the real
+contents fetch with the phone's token (the API path is the one Review already uses), and a real
+`@dsh`/`@codex` run with each model.

@@ -79,17 +79,82 @@ const AGENTS = {
   codex: { label: 'Codex', workflow: 'codex-chat', night: false },
 }
 const AGENT_IDS = Object.keys(AGENTS)
+// Agents whose runner reads a model choice from the message (Sect-Master .agent/models.json).
+const MODEL_AGENTS = ['dsh', 'codex']
+const MODELS_TTL = 60 * 60 * 1000 // the runner's table changes when someone edits it, not per visit
+let models = null // { repo, agents } from <game repo>/.agent/models.json; null = not loaded yet
 let agent = AGENTS[local.get('agent', 'claude')] ? local.get('agent', 'claude') : 'claude'
 const withMention = (s) => {
   for (const id of AGENT_IDS) if (id !== agent) s = s.replace(new RegExp(`@${id}\\b\\s*`, 'g'), '')
   s = s.trim()
   return new RegExp(`@${agent}\\b`).test(s) ? s : `@${agent} ${s}`
 }
-const stripMention = (s) => s.replace(/^@(claude|dsh|codex)\s*/, '')
-// Claude's last run failed or hit its usage limit. No real usage-limit comment seen yet, so match the
-// generic failures too: claude-code-action's "Claude encountered an error", agent.yml's "Agent run
-// failed", night-chain's "Claude hết usage".
-const CLAUDE_OUT = /usage limit|hit your limit|out of extra usage|Claude hết usage|Claude encountered an error|Agent run failed/i
+// The model choice travels with the message as an invisible directive; the runner strips it before the
+// model reads the chat. Rendering on GitHub ignores HTML comments, so the message still looks clean.
+// A directive pasted from an older message is removed first: the picker, not the draft, is authoritative.
+const withModel = (s) => {
+  s = String(s).replace(/<!--\s*agent-hub:model[\s\S]*?-->\s*/g, '')
+  if (!MODEL_AGENTS.includes(agent)) return s
+  const id = chosenModel(agent)
+  return id ? `<!-- agent-hub:model ${JSON.stringify({ agent, model: id })} -->\n${s}` : s
+}
+const stripMention = (s) => s.replace(/<!--\s*agent-hub:model[\s\S]*?-->\s*/g, '').replace(/^@(claude|dsh|codex)\s*/, '')
+// Another agent run failed or hit its limit: the phone should offer the other agent, not only Claude.
+// This runs on the rendered comment text, so it matches what each workflow posts as its failure line.
+const AGENT_OUT = /usage limit|hit your limit|out of extra usage|hết usage|rate limit|quota|429|Claude encountered an error|Agent run failed|DSH cũng bị giới hạn|Codex cũng đang hết usage|dừng giữa chừng|Model đã chọn không chạy được/i
+
+// ---------- models ----------
+// One source: the game repo's .agent/models.json, the same file the runner's model-pick.mjs reads, so
+// the phone can never offer an id the workflow would reject. Fallback only when the file is unreadable.
+function modelTable(a) {
+  const fetched = models?.repo === game.repo ? models.agents?.[a] : null
+  return fetched?.models?.length ? fetched : CONFIG.modelsFallback?.[a]
+}
+function chosenModel(a) {
+  const t = modelTable(a)
+  const saved = local.get(`model:${a}`, '')
+  return t?.models?.some((m) => m.id === saved) ? saved : (t?.default ?? '')
+}
+function renderModelPickers() {
+  const t = modelTable(agent)
+  const show = MODEL_AGENTS.includes(agent) && !!t?.models?.length
+  for (const [sel, wrap] of [[$('model'), $('model-opt')], [$('model-new'), $('model-new-opt')]]) {
+    wrap.hidden = !show
+    if (!show) { sel.replaceChildren(); continue }
+    const chosen = chosenModel(agent)
+    sel.replaceChildren(...t.models.map((m) => {
+      const o = new Option(m.label || m.id, m.id)
+      o.title = m.note || m.id
+      return o
+    }))
+    sel.value = chosen
+    sel.setAttribute('aria-label', `Model cho ${AGENTS[agent].label}`)
+    sel.title = t.models.find((m) => m.id === chosen)?.note || chosen
+  }
+}
+function decodeBase64(s) {
+  const bin = atob(String(s).replace(/\s+/g, ''))
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
+}
+async function loadModels() {
+  const key = `models:${game.repo}`
+  const cached = local.get(key, null)
+  const fresh = cached?.at && Date.now() - cached.at < MODELS_TTL && cached.agents
+  if (fresh) { models = { repo: game.repo, agents: cached.agents }; renderModelPickers(); return }
+  try {
+    const ref = game.reviewBranch ? `?ref=${encodeURIComponent(game.reviewBranch)}` : ''
+    const file = await gh(`/repos/${game.repo}/contents/.agent/models.json${ref}`)
+    const data = JSON.parse(file.encoding === 'base64' ? decodeBase64(file.content) : file.content)
+    if (!data?.agents || typeof data.agents !== 'object') throw new Error('agents missing')
+    models = { repo: game.repo, agents: data.agents }
+    local.set(key, { at: Date.now(), agents: data.agents })
+  } catch (e) {
+    // A stale table still beats no table; with neither, the built-in defaults keep sending possible.
+    models = { repo: game.repo, agents: cached?.agents ?? null }
+    console.debug('models.json unavailable, using fallback:', e.message)
+  }
+  renderModelPickers()
+}
 
 function banner(msg) {
   $('banner-text').textContent = msg
@@ -187,13 +252,15 @@ function setAgent(a) {
   $('new-agent-note').textContent = note
   $('new-night-opt').hidden = !AGENTS[agent].night
   if (!AGENTS[agent].night) { $('new-night').checked = false; $('night-toggle').checked = false }
+  renderModelPickers()
   if (thread) { renderNight(); updateHint() }
   syncSendBtn(); syncNewBtn()
 }
 for (const r of document.querySelectorAll('input[name="agent"], input[name="new-agent"]')) r.onchange = () => setAgent(r.value)
+for (const sel of [$('model'), $('model-new')]) sel.onchange = (e) => { local.set(`model:${agent}`, e.target.value); renderModelPickers() }
 
 // ---------- thread ----------
-let thread = null // { n, sig, myLatest, lastIsMine, closed, night, claudeOut }
+let thread = null // { n, sig, myLatest, lastIsMine, closed, night, agentOut }
 
 function bubble(author, html, when, edited) {
   const d = document.createElement('div')
@@ -249,7 +316,7 @@ async function renderThread(seq, n, { force = false } = {}) {
   const lastAgent = [...comments].reverse().find((c) => c.user.login !== auth.login)
   thread = { n, sig, myLatest, lastIsMine: last.user.login === auth.login, closed: issue.state === 'closed',
              night: (issue.labels ?? []).some((l) => l.name === NIGHT),
-             claudeOut: !!lastAgent && CLAUDE_OUT.test(lastAgent.body_html || '') }
+             agentOut: !!lastAgent && AGENT_OUT.test(lastAgent.body_html || '') }
   updateHint()
   renderNight()
   renderLinks(findLinks(all.map((c) => c.body_html || '')))
@@ -273,8 +340,9 @@ function updateHint() {
   const h = $('thread-hint')
   const age = thread?.myLatest ? minutesSince(thread.myLatest) : Infinity
   if (!thread || thread.closed) h.hidden = true
-  else if (thread.claudeOut && agent === 'claude' && !thread.lastIsMine) {
-    h.innerHTML = 'Claude vừa lỗi hoặc hết usage. <button type="button" class="btn ghost" data-agent="dsh">Chuyển sang DSH</button> <button type="button" class="btn ghost" data-agent="codex">Codex</button>'
+  else if (thread.agentOut && !thread.lastIsMine) {
+    const others = AGENT_IDS.filter((id) => id !== agent)
+    h.innerHTML = `Agent vừa lỗi hoặc hết usage. ${others.map((id) => `<button type="button" class="btn ghost" data-agent="${id}">${AGENTS[id].label}</button>`).join(' ')}`
     for (const b of h.querySelectorAll('button')) b.onclick = () => { setAgent(b.dataset.agent); $('text').focus() }
     h.hidden = false
   } else if (age < NO_REPLY_MIN) {
@@ -345,7 +413,7 @@ $('send').onsubmit = async (e) => {
       await gh(`/repos/${game.repo}/issues/${n}/labels`, { method: 'POST', body: JSON.stringify({ labels: [NIGHT] }) })
       $('night-toggle').checked = false
     }
-    await gh(`/repos/${game.repo}/issues/${n}/comments`, { method: 'POST', body: JSON.stringify({ body: withMention(text) }) })
+    await gh(`/repos/${game.repo}/issues/${n}/comments`, { method: 'POST', body: JSON.stringify({ body: withModel(withMention(text)) }) })
     localStorage.removeItem(draftKey(n))
     if (seq === viewSeq) await renderThread(seq, n, { force: true })
   } catch (err) {
@@ -370,7 +438,7 @@ $('new-form').onsubmit = async (e) => {
     if (night) await ensureLabel(NIGHT, '3b2a7a')
     const title = stripMention(text.split('\n')[0]).slice(0, 80) || 'Chat với agent'
     const issue = await gh(`/repos/${game.repo}/issues`, {
-      method: 'POST', body: JSON.stringify({ title, body: withMention(text), labels: night ? [LABEL, NIGHT] : [LABEL] }),
+      method: 'POST', body: JSON.stringify({ title, body: withModel(withMention(text)), labels: night ? [LABEL, NIGHT] : [LABEL] }),
     })
     localStorage.removeItem(draftKey('new'))
     $('new-text').value = ''; $('new-night').checked = false
@@ -479,7 +547,9 @@ $('game').value = String(CONFIG.games.indexOf(game))
 $('game').onchange = () => {
   game = CONFIG.games[$('game').value]
   localStorage.setItem('game', $('game').value)
-  refs = null; thread = null; $('review').removeAttribute('src')
+  refs = null; thread = null; models = null; $('review').removeAttribute('src')
+  renderModelPickers()
+  loadModels().catch((e) => console.debug(e))
   route()
 }
 
@@ -497,5 +567,7 @@ if (!auth) {
   try {
     if (!auth.login) { auth.login = (await gh('/user')).login; await saveAuth(auth) }
     route()
+    // The picker starts with the built-in defaults and upgrades once the repo table arrives.
+    loadModels().catch((e) => console.debug(e))
   } catch (e) { fail(e) }
 }

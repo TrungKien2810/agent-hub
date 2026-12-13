@@ -10,7 +10,7 @@ const issues = [
   { number: 13, title: 'Sửa lỗi chính tả trong HANDOFF', state: 'OPEN', labels: { nodes: [{ name: 'night-loop' }] }, createdAt: t(20), author: { login: me }, bodyText: '@claude sửa chính tả', comments: { nodes: [] } },
   { number: 15, title: 'Icon khiên', state: 'OPEN', createdAt: t(90), author: { login: me }, bodyText: '@claude icon khiên 32px',
     comments: { nodes: [{ author: { login: 'github-actions[bot]' }, createdAt: t(80), updatedAt: t(80), bodyText: '⚠️ Agent run failed before finishing. Claude out of usage? Switch to Codex in Agent Hub.' }] } },
-  { number: 12, title: 'Icon kiếm', state: 'OPEN', createdAt: t(300), author: { login: me }, bodyText: '@claude icon kiếm 32px', comments: { nodes: [] } },
+  { number: 12, title: 'Icon kiếm', state: 'OPEN', createdAt: t(300), author: { login: me }, bodyText: '<!-- agent-hub:model {"agent":"dsh","model":"deepseek-v4-pro"} -->\n@dsh icon kiếm 32px', comments: { nodes: [] } },
   { number: 9, title: 'Thử pipeline', state: 'CLOSED', createdAt: t(3000), author: { login: me }, bodyText: '@claude hello',
     comments: { nodes: [{ author: { login: bot }, createdAt: t(2900), updatedAt: t(2890), bodyText: 'Chào, pipeline chạy ổn.' }] } },
 ]
@@ -41,9 +41,27 @@ export async function gql(query) {
 
 export async function gh(path, opts = {}) {
   let m
+  // The live table normally comes from the game repo; keep the fixture's labels ASCII so btoa is safe.
+  if (path.includes('/contents/.agent/models.json')) {
+    const table = {
+      agents: {
+        dsh: { default: 'deepseek-v4.1-flash', models: [
+          { id: 'deepseek-v4.1-flash', label: 'V4.1 Flash', note: 'Nhanh · default' },
+          { id: 'deepseek-v4-pro', label: 'V4 Pro', note: 'Deeper reasoning' },
+          { id: 'kimi-k3.1-pro', label: 'Kimi K3.1 Pro', note: 'Long context' },
+          { id: 'gemini-4-argon', label: 'Gemini 4 Argon', note: 'Google route' },
+        ] },
+        codex: { default: 'gpt-6.3-astra', models: [
+          { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', note: 'Strongest · default' },
+          { id: 'gpt-6-luna', label: 'GPT-6 Luna', note: 'Lighter' },
+        ] },
+      },
+    }
+    return delay({ encoding: 'base64', content: btoa(JSON.stringify(table)) })
+  }
   if ((m = path.match(/issues\/(\d+)\/comments/))) {
     const n = Number(m[1])
-    if (opts.method === 'POST') { (thread[n] ??= []).push({ id: Date.now(), user: { login: me }, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), body_html: html(JSON.parse(opts.body).body) }); return delay({}) }
+    if (opts.method === 'POST') { const body = JSON.parse(opts.body).body; globalThis.__fixtureLastBody = body; (thread[n] ??= []).push({ id: Date.now(), user: { login: me }, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), body_html: html(body) }); return delay({}) }
     return delay(thread[n] ?? [])
   }
   if ((m = path.match(/issues\/(\d+)$/))) {
@@ -60,6 +78,7 @@ export async function gh(path, opts = {}) {
   if (path.endsWith('/labels')) throw new Error('422')
   if (path.endsWith('/issues') && opts.method === 'POST') {
     const b = JSON.parse(opts.body); const n = 15 + issues.length
+    globalThis.__fixtureLastIssue = b
     issues.unshift({ number: n, title: b.title, state: 'OPEN', createdAt: new Date().toISOString(), author: { login: me }, bodyText: b.body, labels: { nodes: (b.labels ?? []).map((name) => ({ name })) }, comments: { nodes: [] } })
     return delay({ number: n })
   }
